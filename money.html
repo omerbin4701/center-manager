@@ -255,7 +255,9 @@
     document.getElementById('dPaid').textContent = money(tP);
     document.getElementById('dRem').textContent = money(tR);
     var due = (summary.rows || []).filter(function (r) { return r.remaining > 0; });
-    document.getElementById('duesNote').textContent = due.length ? (due.length + ' طالب عليهم متأخرات') : 'مفيش متأخرات الشهر ده 👌';
+    document.getElementById('duesNote').textContent = due.length
+      ? (due.length + ' طالب عليهم متأخرات · المتأخر = مجموع متأخرات الطلاب (زيادة دفع أي طالب مش بتتخصم من متأخرات طالب تاني)')
+      : 'مفيش متأخرات الشهر ده 👌';
     document.getElementById('duesList').innerHTML = (summary.rows || []).map(function (r) {
       return '<div class="mrow"><div><div class="nm">' + C.esc(r.name) + '</div>' +
         '<div class="sub">' + C.esc(r.group || 'بدون مجموعة') + ' · ' + (r.mode === 'session' ? (r.sessions + ' حصة × ' + money(r.fee)) : ('شهري ' + money(r.fee))) +
