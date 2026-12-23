@@ -1,8 +1,8 @@
 /* sw.js — تخزين نسخة من صفحات البرنامج على الجهاز عشان يفتح بدون نت */
-var CACHE = 'ctr-v2';
+var CACHE = 'ctr-v3';
 var FILES = [
   './', './index.html', './students.html', './groups.html', './scan.html',
-  './cards.html', './settings.html', './money.html', './app.css', './config.js', './core.js', './store.js', './nav.js'
+  './cards.html', './settings.html', './money.html', './reports.html', './app.css', './config.js', './core.js', './store.js', './nav.js'
 ];
 
 self.addEventListener('install', function (e) {

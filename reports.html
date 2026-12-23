@@ -4,26 +4,351 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#123a5a">
-<link rel="icon" href="data:,">
 <title>التقارير — إدارة السنتر</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="./app.css?v=1">
 <script src="./config.js?v=1"></script>
 <script src="./core.js?v=1"></script>
 <script src="./store.js?v=1"></script>
 <script src="./nav.js?v=1"></script>
+<style>
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.tabs button{background:#fff;color:var(--navy);border:1.5px solid var(--line);border-radius:12px;min-height:44px;font-size:14px;font-weight:800}
+.tabs button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.rep{display:none}
+.rep.on{display:block}
+@media print{
+  .rep{display:none!important}
+  .rep.on{display:block!important}
+  .rep.on .card{border:0;padding:0;margin:0 0 8px;box-shadow:none}
+  .noprint,.tabs,.topnav,.netstat{display:none!important}
+  #printHead{display:block!important}
+  .sigs{display:flex!important}
+  .tbl{font-size:12px}
+  .tbl th,.tbl td{padding:5px 6px}
+}
+#printHead{display:none}
+.sumrow{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
+.sumrow .s{background:#f0f5fa;border-radius:10px;padding:8px;text-align:center}
+.sumrow .s b{display:block;font-size:17px;color:var(--navy)}
+.sumrow .s span{font-size:11.5px;color:var(--muted)}
+.sigs{display:none;justify-content:space-between;margin-top:34px;font-size:13px}
+.sigs div{width:45%;text-align:center;border-top:1.5px solid #333;padding-top:6px}
+.abs{font-size:12px;color:var(--bad)}
+</style>
 </head>
 <body>
 <div class="app">
   <div data-centerbar></div>
-  <h1>التقارير</h1>
-  <div class="card center">
-    <div style="font-size:40px;margin:6px 0">🚧</div>
-    <h2 style="margin-bottom:6px">الصفحة دي في التحديث الجاي</h2>
-    <div class="muted small">الطلاب والمجموعات والحضور شغالين دلوقتي. تقارير الحضور والمالية بترويسة وطباعة A4 هتتضاف بعد ما تجرب الحضور.</div>
-    <div style="margin-top:14px"><a class="btn gray" href="index.html">رجوع للرئيسية</a></div>
+  <h1 class="noprint">التقارير</h1>
+
+  <div id="printHead" class="printhead">
+    <div class="ph-line" id="phLine1"></div>
+    <div class="ph-name" id="phName"></div>
+    <div class="ph-line" id="phLine2"></div>
+    <div class="ph-title" id="phTitle"></div>
+    <div class="ph-line" id="phSub"></div>
   </div>
-  <div class="netstat"></div>
+
+  <div class="tabs noprint">
+    <button data-tab="att" class="on">الحضور</button>
+    <button data-tab="fin">المالية</button>
+    <button data-tab="due">الغياب والمتأخرات</button>
+  </div>
+
+  <!-- حضور -->
+  <section class="rep on" id="rep-att">
+    <div class="card noprint">
+      <div class="grid2">
+        <label class="fld" style="margin:0"><span>المجموعة</span><select id="attGroup"><option value="">كل المجموعات</option></select></label>
+        <label class="fld" style="margin:0"><span>الطالب</span><select id="attStudent"><option value="">كل الطلاب</option></select></label>
+      </div>
+      <div class="grid2" style="margin-top:10px">
+        <label class="fld" style="margin:0"><span>من تاريخ</span><input type="date" id="attFrom"></label>
+        <label class="fld" style="margin:0"><span>إلى تاريخ</span><input type="date" id="attTo"></label>
+      </div>
+      <div class="btnrow" style="margin-top:12px">
+        <button class="gray" id="attPrint">🖨️ طباعة A4</button>
+        <button id="attRun">عرض التقرير</button>
+      </div>
+    </div>
+    <div class="card" id="attOut"><div class="muted center small">اختار الفترة واضغط «عرض التقرير»</div></div>
+  </section>
+
+  <!-- مالية -->
+  <section class="rep" id="rep-fin">
+    <div class="card noprint">
+      <label class="fld"><span>الشهر</span><input type="month" id="finMonth"></label>
+      <div class="btnrow">
+        <button class="gray" id="finPrint">🖨️ طباعة A4</button>
+        <button id="finRun">عرض التقرير</button>
+      </div>
+    </div>
+    <div class="card" id="finOut"><div class="muted center small">اختار الشهر واضغط «عرض التقرير»</div></div>
+  </section>
+
+  <!-- غياب ومتأخرات -->
+  <section class="rep" id="rep-due">
+    <div class="card noprint">
+      <div class="grid2">
+        <label class="fld" style="margin:0"><span>من تاريخ</span><input type="date" id="dueFrom"></label>
+        <label class="fld" style="margin:0"><span>إلى تاريخ</span><input type="date" id="dueTo"></label>
+      </div>
+      <label class="fld" style="margin-top:10px"><span>الشهر المالي</span><input type="month" id="dueMonth"></label>
+      <div class="btnrow">
+        <button class="gray" id="duePrint">🖨️ طباعة A4</button>
+        <button id="dueRun">عرض التقرير</button>
+      </div>
+    </div>
+    <div class="card" id="dueOut"><div class="muted center small">اضغط «عرض التقرير»</div></div>
+  </section>
+
+  <div class="sigs" id="sigs">
+    <div id="sigRight">إعداد / أ. المسؤول</div>
+    <div>اعتماد / التوقيع</div>
+  </div>
+
+  <div class="netstat noprint"></div>
 </div>
-<script>C.ready(function(){ Nav.paint(); });</script>
+
+<script>
+(function () {
+  var K_REP = 'ctr_reports_v1';
+  var attRows = [], finData = null, dueData = null;
+
+  function money(n) { return C.money(n); }
+  function esc(s) { return C.esc(s); }
+  function today() { return C.todayISO(); }
+  function monthNow() { return today().slice(0, 7); }
+  function monthStart() { return monthNow() + '-01'; }
+  function dmy(s) { if (!s) return ''; var p = String(s).slice(0, 10).split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+
+  function head(title, sub) {
+    var s = S.settings();
+    document.getElementById('phLine1').textContent = s.center_line1 || '';
+    document.getElementById('phName').textContent = s.center_name || 'السنتر';
+    document.getElementById('phLine2').textContent = [s.center_phone, s.center_address].filter(Boolean).join(' · ');
+    document.getElementById('phTitle').textContent = title || '';
+    document.getElementById('phSub').textContent = sub || '';
+    document.getElementById('sigRight').textContent = 'إعداد / ' + (s.manager_name || 'المسؤول');
+  }
+
+  /* ---------- تبويبات ---------- */
+  Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
+    b.onclick = function () {
+      Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (x) { x.classList.remove('on'); });
+      b.classList.add('on');
+      ['att', 'fin', 'due'].forEach(function (t) {
+        document.getElementById('rep-' + t).classList.toggle('on', t === b.getAttribute('data-tab'));
+      });
+    };
+  });
+
+  /* ---------- قوائم ---------- */
+  function fillGroups() {
+    var g = document.getElementById('attGroup');
+    var keep = g.value;
+    g.innerHTML = '<option value="">كل المجموعات</option>' + S.groups().map(function (x) {
+      return '<option value="' + x.id + '">' + esc(x.name) + '</option>';
+    }).join('');
+    if (keep) g.value = keep;
+    fillStudents();
+  }
+  function fillStudents() {
+    var gid = document.getElementById('attGroup').value;
+    var s = document.getElementById('attStudent');
+    var keep = s.value;
+    s.innerHTML = '<option value="">كل الطلاب</option>' + S.students(gid || null).map(function (x) {
+      return '<option value="' + x.id + '">' + esc(x.name) + ' — ' + esc(x.code) + '</option>';
+    }).join('');
+    if (keep) s.value = keep;
+  }
+
+  /* ---------- تقرير الحضور ---------- */
+  function runAtt() {
+    var gid = document.getElementById('attGroup').value;
+    var sid = document.getElementById('attStudent').value;
+    var from = document.getElementById('attFrom').value || monthStart();
+    var to = document.getElementById('attTo').value || today();
+    var box = document.getElementById('attOut');
+    box.innerHTML = '<div class="muted center small">بيحمّل…</div>';
+    C.call('attendanceRange', { from: from, to: to, group_id: gid }).then(function (r) {
+      if (!r || !r.ok) { box.innerHTML = '<div class="muted center small">مش قادر يجيب بيانات الحضور — تأكد من النت</div>'; return; }
+      attRows = r.rows || [];
+      try { localStorage.setItem(K_REP + '_att', JSON.stringify({ rows: attRows, from: from, to: to, gid: gid, sid: sid, at: Date.now() })); } catch (e) {}
+      renderAtt(from, to, gid, sid);
+    }).catch(function () {
+      box.innerHTML = '<div class="muted center small">محتاج نت لعرض التقرير (آخر تقرير محفوظ على الجهاز ممكن تشوفه بعد أول تحميل)</div>';
+    });
+  }
+
+  function renderAtt(from, to, gid, sid) {
+    var students = S.students(gid || null).filter(function (s) { return !sid || String(s.id) === String(sid); });
+    var byStudent = {};
+    attRows.forEach(function (r) {
+      if (gid && String(r.group_id) !== String(gid)) return;
+      if (sid && String(r.student_id) !== String(sid)) return;
+      var k = String(r.student_id);
+      if (!byStudent[k]) byStudent[k] = { present: 0, late: 0, absent: 0, excused: 0, dates: {} };
+      var st = r.status;
+      if (byStudent[k][st] !== undefined) byStudent[k][st]++;
+      if (st === 'absent') byStudent[k].dates[r.date] = 1;
+    });
+    var g = S.groupById(gid);
+    head('تقرير حضور' + (g ? ' — ' + g.name : ''), 'من ' + dmy(from) + ' إلى ' + dmy(to));
+    var tot = { present: 0, late: 0, absent: 0, excused: 0 };
+    var rowsHtml = students.map(function (s) {
+      var d = byStudent[String(s.id)] || { present: 0, late: 0, absent: 0, excused: 0, dates: {} };
+      tot.present += d.present; tot.late += d.late; tot.absent += d.absent; tot.excused += d.excused;
+      var total = d.present + d.late + d.absent + d.excused;
+      var pct = total ? Math.round(((d.present + d.late) / total) * 100) : 0;
+      var absDates = Object.keys(d.dates).sort().map(dmy).join(' · ');
+      return '<tr><td>' + esc(s.name) + '</td><td>' + esc(s.code) + '</td>' +
+        '<td style="color:var(--ok);font-weight:700">' + d.present + '</td>' +
+        '<td style="color:var(--late);font-weight:700">' + d.late + '</td>' +
+        '<td style="color:var(--bad);font-weight:700">' + d.absent + '</td>' +
+        '<td>' + d.excused + '</td><td>' + pct + '%</td>' +
+        '<td class="abs">' + esc(absDates) + '</td></tr>';
+    }).join('');
+    var totalRows = tot.present + tot.late + tot.absent + tot.excused;
+    document.getElementById('attOut').innerHTML =
+      '<div class="sumrow">' +
+        '<div class="s"><b>' + students.length + '</b><span>طالب</span></div>' +
+        '<div class="s"><b style="color:var(--ok)">' + (tot.present + tot.late) + '</b><span>حضور</span></div>' +
+        '<div class="s"><b style="color:var(--bad)">' + tot.absent + '</b><span>غياب</span></div>' +
+        '<div class="s"><b>' + (totalRows ? Math.round(((tot.present + tot.late) / totalRows) * 100) : 0) + '%</b><span>نسبة الحضور</span></div>' +
+      '</div>' +
+      '<div class="scrollx"><table class="tbl"><thead><tr><th>الطالب</th><th>الكود</th><th>حاضر</th><th>متأخر</th><th>غايب</th><th>بعذر</th><th>النسبة</th><th>تواريخ الغياب</th></tr></thead><tbody>' +
+      (rowsHtml || '<tr><td colspan="8" class="center muted">مفيش بيانات في الفترة دي</td></tr>') + '</tbody></table></div>';
+  }
+
+  /* ---------- تقرير مالي ---------- */
+  function runFin() {
+    var m = document.getElementById('finMonth').value || monthNow();
+    var box = document.getElementById('finOut');
+    box.innerHTML = '<div class="muted center small">بيحمّل…</div>';
+    C.call('moneySummary', { month: m }).then(function (r) {
+      if (!r || !r.ok) { box.innerHTML = '<div class="muted center small">مش قادر يجيب البيانات المالية — تأكد من النت</div>'; return; }
+      finData = r;
+      try { localStorage.setItem(K_REP + '_fin', JSON.stringify({ data: r, at: Date.now() })); } catch (e) {}
+      renderFin(m);
+    }).catch(function () { box.innerHTML = '<div class="muted center small">محتاج نت لعرض التقرير المالي</div>'; });
+  }
+
+  function renderFin(m) {
+    if (!finData) return;
+    head('تقرير مالي لشهر ' + C.monthLabel(m), '');
+    var pays = (finData.payments || []).filter(function (p) { return String(p.date || '').slice(0, 7) === m; });
+    var rowsHtml = (finData.rows || []).map(function (r) {
+      return '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.code) + '</td><td>' + esc(r.group || '') + '</td>' +
+        '<td>' + (r.mode === 'session' ? 'بالحصة' : 'شهري') + '</td>' +
+        '<td>' + money(r.expected) + '</td><td style="color:var(--ok);font-weight:700">' + money(r.paid) + '</td>' +
+        '<td style="color:' + (r.remaining > 0 ? 'var(--bad)' : 'var(--ok)') + ';font-weight:700">' + (r.remaining > 0 ? money(r.remaining) : 'مسدد') + '</td></tr>';
+    }).join('');
+    var payRows = pays.map(function (p) {
+      var s = S.studentById(p.student_id);
+      return '<tr><td>' + dmy(p.date) + '</td><td>' + esc(p.receipt_no || '') + '</td><td>' + esc(s ? s.name : '') + '</td>' +
+        '<td>' + money(p.amount) + '</td><td>' + esc(p.kind === 'monthly' ? 'شهري' : p.kind === 'session' ? 'حصص' : p.kind === 'registration' ? 'تسجيل' : 'أخرى') + '</td>' +
+        '<td>' + esc(p.method === 'cash' ? 'كاش' : p.method === 'vodafone' ? 'فودافون كاش' : p.method === 'instapay' ? 'انستاباي' : 'تحويل') + '</td></tr>';
+    }).join('');
+    document.getElementById('finOut').innerHTML =
+      '<div class="sumrow">' +
+        '<div class="s"><b>' + money(finData.total_expected) + '</b><span>المستحق</span></div>' +
+        '<div class="s"><b style="color:var(--ok)">' + money(finData.total_paid) + '</b><span>المحصّل</span></div>' +
+        '<div class="s"><b style="color:var(--bad)">' + money(finData.total_remaining) + '</b><span>المتأخر</span></div>' +
+        '<div class="s"><b>' + pays.length + '</b><span>عدد الدفعات</span></div>' +
+      '</div>' +
+      '<h2>حساب الطلاب</h2>' +
+      '<div class="scrollx"><table class="tbl"><thead><tr><th>الطالب</th><th>الكود</th><th>المجموعة</th><th>النظام</th><th>المستحق</th><th>المدفوع</th><th>المتبقي</th></tr></thead><tbody>' +
+      (rowsHtml || '<tr><td colspan="7" class="center muted">مفيش طلاب</td></tr>') + '</tbody></table></div>' +
+      '<h2 style="margin-top:16px">الدفعات المحصلة</h2>' +
+      '<div class="scrollx"><table class="tbl"><thead><tr><th>التاريخ</th><th>الإيصال</th><th>الطالب</th><th>المبلغ</th><th>النوع</th><th>الطريقة</th></tr></thead><tbody>' +
+      (payRows || '<tr><td colspan="6" class="center muted">مفيش دفعات الشهر ده</td></tr>') + '</tbody></table></div>';
+  }
+
+  /* ---------- تقرير الغياب والمتأخرات ---------- */
+  function runDue() {
+    var from = document.getElementById('dueFrom').value || monthStart();
+    var to = document.getElementById('dueTo').value || today();
+    var m = document.getElementById('dueMonth').value || monthNow();
+    var box = document.getElementById('dueOut');
+    box.innerHTML = '<div class="muted center small">بيحمّل…</div>';
+    Promise.all([
+      C.call('attendanceRange', { from: from, to: to }),
+      C.call('moneySummary', { month: m })
+    ]).then(function (res) {
+      var a = res[0], f = res[1];
+      if (!a || !a.ok || !f || !f.ok) { box.innerHTML = '<div class="muted center small">مش قادر يجيب البيانات — تأكد من النت</div>'; return; }
+      dueData = { att: a.rows || [], fin: f, from: from, to: to, month: m };
+      try { localStorage.setItem(K_REP + '_due', JSON.stringify({ data: dueData, at: Date.now() })); } catch (e) {}
+      renderDue();
+    }).catch(function () { box.innerHTML = '<div class="muted center small">محتاج نت لعرض التقرير</div>'; });
+  }
+
+  function renderDue() {
+    if (!dueData) return;
+    var by = {};
+    dueData.att.forEach(function (r) {
+      if (r.status !== 'absent') return;
+      var k = String(r.student_id);
+      if (!by[k]) by[k] = [];
+      by[k].push(r.date);
+    });
+    head('تقرير الغياب والمتأخرات', 'غياب من ' + dmy(dueData.from) + ' إلى ' + dmy(dueData.to) + ' · متأخرات شهر ' + C.monthLabel(dueData.month));
+    var finMap = {};
+    (dueData.fin.rows || []).forEach(function (r) { finMap[String(r.student_id)] = r; });
+    var list = S.students().map(function (s) {
+      var abs = (by[String(s.id)] || []).sort();
+      var f = finMap[String(s.id)] || { remaining: 0 };
+      return { s: s, abs: abs, rem: f.remaining || 0 };
+    }).filter(function (x) { return x.abs.length > 0 || x.rem > 0; });
+    list.sort(function (a, b) { return b.rem - a.rem || b.abs.length - a.abs.length; });
+    var totalRem = 0, totalAbs = 0;
+    list.forEach(function (x) { totalRem += x.rem; totalAbs += x.abs.length; });
+    document.getElementById('dueOut').innerHTML =
+      '<div class="sumrow">' +
+        '<div class="s"><b>' + list.length + '</b><span>طالب عليه ملاحظة</span></div>' +
+        '<div class="s"><b style="color:var(--bad)">' + totalAbs + '</b><span>مرات غياب</span></div>' +
+        '<div class="s"><b style="color:var(--bad)">' + money(totalRem) + '</b><span>إجمالي المتأخرات</span></div>' +
+        '<div class="s"><b>' + C.monthLabel(dueData.month) + '</b><span>الشهر</span></div>' +
+      '</div>' +
+      '<div class="scrollx"><table class="tbl"><thead><tr><th>الطالب</th><th>الكود</th><th>المجموعة</th><th>تليفون ولي الأمر</th><th>غياب</th><th>تواريخ الغياب</th><th>المتأخر</th></tr></thead><tbody>' +
+      (list.map(function (x) {
+        var g = S.groupById(x.s.group_id);
+        return '<tr><td>' + esc(x.s.name) + '</td><td>' + esc(x.s.code) + '</td><td>' + esc(g ? g.name : '') + '</td>' +
+          '<td>' + esc(x.s.parent_phone || '—') + '</td>' +
+          '<td style="color:var(--bad);font-weight:700">' + x.abs.length + '</td>' +
+          '<td class="abs">' + esc(x.abs.map(dmy).join(' · ')) + '</td>' +
+          '<td style="color:var(--bad);font-weight:700">' + (x.rem > 0 ? money(x.rem) : '—') + '</td></tr>';
+      }).join('') || '<tr><td colspan="7" class="center muted">مفيش غياب ولا متأخرات 🎉</td></tr>') +
+      '</tbody></table></div>';
+  }
+
+  /* ---------- طباعة ---------- */
+  function printNow() {
+    window.print();
+  }
+
+  document.getElementById('attRun').onclick = runAtt;
+  document.getElementById('attPrint').onclick = printNow;
+  document.getElementById('finRun').onclick = runFin;
+  document.getElementById('finPrint').onclick = printNow;
+  document.getElementById('dueRun').onclick = runDue;
+  document.getElementById('duePrint').onclick = printNow;
+  document.getElementById('attGroup').addEventListener('change', fillStudents);
+
+  C.ready(function () {
+    document.getElementById('attFrom').value = monthStart();
+    document.getElementById('attTo').value = today();
+    document.getElementById('dueFrom').value = monthStart();
+    document.getElementById('dueTo').value = today();
+    document.getElementById('finMonth').value = monthNow();
+    document.getElementById('dueMonth').value = monthNow();
+    fillGroups();
+    Nav.paint();
+    C.refresh().then(function () { fillGroups(); Nav.paint(); }).catch(function () {});
+  });
+})();
+</script>
 </body>
 </html>
