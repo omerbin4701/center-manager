@@ -4,26 +4,420 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#123a5a">
-<link rel="icon" href="data:,">
 <title>الفلوس — إدارة السنتر</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="./app.css?v=1">
 <script src="./config.js?v=1"></script>
 <script src="./core.js?v=1"></script>
 <script src="./store.js?v=1"></script>
 <script src="./nav.js?v=1"></script>
+<style>
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.tabs button{background:#fff;color:var(--navy);border:1.5px solid var(--line);border-radius:12px;min-height:44px;font-size:14.5px;font-weight:800}
+.tabs button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 8px;text-align:center;box-shadow:var(--shadow)}
+.kpi .v{font-size:18px;font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums}
+.kpi .l{font-size:11.5px;color:var(--muted)}
+.kpi.in .v{color:var(--ok)} .kpi.out .v{color:var(--bad)}
+.mrow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-bottom:1px dashed var(--line)}
+.mrow:last-child{border-bottom:0}
+.mrow .nm{font-weight:800;color:var(--navy);font-size:15px}
+.mrow .sub{font-size:12.5px;color:var(--muted)}
+.mrow .amt{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mrow .amt.due{color:var(--bad)}
+.mrow .amt.paid{color:var(--ok)}
+#receipt{display:none}
+@media print{
+  body{background:#fff}
+  .app>.card,.app>.tabs,.app>.kpis,.topnav,.netstat,.noprint,#moneyMain{display:none!important}
+  #receipt{display:block!important;padding:0 8mm}
+  #receipt .rc-head{text-align:center;border-bottom:2px solid #123a5a;padding-bottom:8px;margin-bottom:14px}
+  #receipt .rc-name{font-size:19px;font-weight:800;color:#123a5a}
+  #receipt .rc-line{font-size:12px;color:#444}
+  #receipt table{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}
+  #receipt td{padding:7px 4px;border-bottom:1px solid #ddd}
+  #receipt .rc-tot{font-size:18px;font-weight:800;color:#123a5a}
+  #receipt .rc-sign{display:flex;justify-content:space-between;margin-top:40px;font-size:13px}
+  #receipt .rc-sign div{width:45%;text-align:center;border-top:1px solid #333;padding-top:6px}
+}
+</style>
 </head>
 <body>
 <div class="app">
   <div data-centerbar></div>
-  <h1>الفلوس</h1>
-  <div class="card center">
-    <div style="font-size:40px;margin:6px 0">🚧</div>
-    <h2 style="margin-bottom:6px">الصفحة دي في التحديث الجاي</h2>
-    <div class="muted small">الطلاب والمجموعات والحضور شغالين دلوقتي. الاشتراكات والإيصالات والخزنة اليومية هتتضاف بعد ما تجرب الحضور.</div>
-    <div style="margin-top:14px"><a class="btn gray" href="index.html">رجوع للرئيسية</a></div>
+  <h1 class="noprint">الفلوس</h1>
+
+  <div id="moneyMain">
+    <div class="tabs noprint">
+      <button data-tab="cash" class="on">الخزنة</button>
+      <button data-tab="dues">الاشتراكات</button>
+      <button data-tab="exp">المصروفات</button>
+    </div>
+
+    <!-- الخزنة -->
+    <section id="tab-cash">
+      <div class="card">
+        <div class="row spread" style="margin-bottom:10px">
+          <b>خزنة يوم</b>
+          <input type="date" id="cashDate" style="max-width:170px;min-height:40px">
+        </div>
+        <div class="kpis">
+          <div class="kpi in"><div class="v" id="kIn">0</div><div class="l">داخل</div></div>
+          <div class="kpi out"><div class="v" id="kOut">0</div><div class="l">خارج</div></div>
+          <div class="kpi"><div class="v" id="kNet">0</div><div class="l">الصافي</div></div>
+        </div>
+        <div class="btnrow">
+          <button id="payBtn">+ تسجيل دفعة</button>
+          <button class="gray" id="expBtn">+ مصروف</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>حركة اليوم</h2>
+        <div id="cashList"></div>
+      </div>
+      <div class="btnrow noprint" style="margin-bottom:14px">
+        <button class="gray" id="printDayBtn">🖨️ طباعة حركة اليوم</button>
+        <button class="gray" id="refreshBtn">تحديث</button>
+      </div>
+    </section>
+
+    <!-- الاشتراكات -->
+    <section id="tab-dues" class="hidden">
+      <div class="card">
+        <div class="row spread" style="margin-bottom:10px">
+          <b>شهر</b>
+          <input type="month" id="duesMonth" style="max-width:170px;min-height:40px">
+        </div>
+        <div class="kpis">
+          <div class="kpi"><div class="v" id="dExp">0</div><div class="l">المستحق</div></div>
+          <div class="kpi in"><div class="v" id="dPaid">0</div><div class="l">المدفوع</div></div>
+          <div class="kpi out"><div class="v" id="dRem">0</div><div class="l">المتأخر</div></div>
+        </div>
+        <div class="hint" id="duesNote"></div>
+      </div>
+      <div class="card">
+        <h2>الطلاب والمتأخرات</h2>
+        <div id="duesList"></div>
+      </div>
+    </section>
+
+    <!-- المصروفات -->
+    <section id="tab-exp" class="hidden">
+      <div class="card">
+        <h2>تسجيل مصروف</h2>
+        <div class="grid2">
+          <label class="fld" style="margin:0"><span>المبلغ *</span><input type="number" id="exAmount" min="1" step="5" placeholder="0"></label>
+          <label class="fld" style="margin:0"><span>البند</span>
+            <select id="exCat">
+              <option>كهرباء</option><option>إيجار</option><option>مرتبات</option>
+              <option>مستلزمات</option><option>صيانة</option><option>أخرى</option>
+            </select>
+          </label>
+        </div>
+        <label class="fld" style="margin-top:10px"><span>ملاحظة</span><input type="text" id="exNote" placeholder="تفاصيل المصروف"></label>
+        <label class="fld"><span>التاريخ</span><input type="date" id="exDate"></label>
+        <button id="saveExpBtn">حفظ المصروف</button>
+      </div>
+      <div class="card">
+        <h2>آخر المصروفات</h2>
+        <div id="expList"></div>
+      </div>
+    </section>
   </div>
-  <div class="netstat"></div>
+
+  <!-- الإيصال -->
+  <div id="receipt">
+    <div class="rc-head">
+      <div class="rc-line" id="rcLine1"></div>
+      <div class="rc-name" id="rcName">السنتر</div>
+      <div class="rc-line" id="rcLine2"></div>
+    </div>
+    <h3 style="text-align:center;color:#123a5a;margin:0 0 6px">إيصال استلام نقدية</h3>
+    <table>
+      <tr><td style="width:40%;color:#555">رقم الإيصال</td><td id="rcNo" style="font-weight:800"></td></tr>
+      <tr><td style="color:#555">التاريخ</td><td id="rcDate"></td></tr>
+      <tr><td style="color:#555">اسم الطالب</td><td id="rcStudent" style="font-weight:800"></td></tr>
+      <tr><td style="color:#555">الكود</td><td id="rcCode"></td></tr>
+      <tr><td style="color:#555">المجموعة</td><td id="rcGroup"></td></tr>
+      <tr><td style="color:#555">نوع الدفعة</td><td id="rcKind"></td></tr>
+      <tr><td style="color:#555">عن شهر</td><td id="rcMonth"></td></tr>
+      <tr><td style="color:#555">طريقة الدفع</td><td id="rcMethod"></td></tr>
+      <tr><td style="color:#555">المبلغ</td><td class="rc-tot" id="rcAmount"></td></tr>
+      <tr><td style="color:#555">ملاحظات</td><td id="rcNote"></td></tr>
+    </table>
+    <div class="rc-sign"><div>توقيع المستلم</div><div>توقيع ولي الأمر</div></div>
+    <div style="text-align:center;margin-top:18px;font-size:11px;color:#777">شكراً لكم — الإيصال يُحفظ للرجوع إليه</div>
+  </div>
+
+  <div class="netstat noprint"></div>
 </div>
-<script>C.ready(function(){ Nav.paint(); });</script>
+
+<!-- نافذة الدفع -->
+<div class="modal" id="payModal">
+  <div class="sheet">
+    <h3>تسجيل دفعة</h3>
+    <label class="fld"><span>الطالب *</span><select id="pStudent"></select></label>
+    <div class="grid2">
+      <label class="fld"><span>المبلغ *</span><input type="number" id="pAmount" min="1" step="10" placeholder="0"></label>
+      <label class="fld"><span>طريقة الدفع</span>
+        <select id="pMethod"><option value="cash">كاش</option><option value="vodafone">فودافون كاش</option><option value="instapay">انستاباي</option><option value="transfer">تحويل بنكي</option></select>
+      </label>
+    </div>
+    <div class="grid2">
+      <label class="fld"><span>نوع الدفعة</span>
+        <select id="pKind"><option value="monthly">اشتراك شهري</option><option value="session">حصص</option><option value="registration">رسوم تسجيل</option><option value="other">أخرى</option></select>
+      </label>
+      <label class="fld"><span>عن شهر</span><input type="month" id="pMonth"></label>
+    </div>
+    <label class="fld"><span>التاريخ</span><input type="date" id="pDate"></label>
+    <label class="fld"><span>ملاحظات</span><input type="text" id="pNote" placeholder="اختياري"></label>
+    <div class="btnrow">
+      <button class="gray" id="pCancel">إلغاء</button>
+      <button id="pSave">حفظ وإيصال</button>
+    </div>
+    <div id="pErr" class="small" style="color:var(--bad);margin-top:8px;min-height:18px"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var K_MONEY = 'ctr_money_v1';
+  var KIND = { monthly: 'اشتراك شهري', session: 'حصص', registration: 'رسوم تسجيل', other: 'أخرى' };
+  var METHOD = { cash: 'كاش', vodafone: 'فودافون كاش', instapay: 'انستاباي', transfer: 'تحويل بنكي' };
+  var summary = null, cash = null;
+
+  function cacheMoney() {
+    try { localStorage.setItem(K_MONEY, JSON.stringify({ summary: summary, cash: cash, at: Date.now() })); } catch (e) {}
+  }
+  function loadMoney() {
+    try { var d = JSON.parse(localStorage.getItem(K_MONEY) || 'null'); if (d) { summary = d.summary; cash = d.cash; } } catch (e) {}
+  }
+  function money(n) { return C.money(n); }
+  function monthNow() { return C.todayISO().slice(0, 7); }
+
+  /* ---------- تبويبات ---------- */
+  Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
+    b.onclick = function () {
+      Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (x) { x.classList.remove('on'); });
+      b.classList.add('on');
+      ['cash', 'dues', 'exp'].forEach(function (t) {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== b.getAttribute('data-tab'));
+      });
+    };
+  });
+
+  /* ---------- الخزنة ---------- */
+  function renderCash() {
+    var d = document.getElementById('cashDate').value || C.todayISO();
+    var rows = [];
+    if (cash && cash.date === d) {
+      (cash.payments || []).forEach(function (p) {
+        var s = S.studentById(p.student_id);
+        rows.push({ t: 'in', name: s ? s.name : 'طالب', sub: (p.receipt_no || '') + ' · ' + (KIND[p.kind] || '') + ' · ' + (METHOD[p.method] || ''), amt: Number(p.amount) || 0, pay: p });
+      });
+      (cash.expenses || []).forEach(function (e) {
+        rows.push({ t: 'out', name: e.category || 'مصروف', sub: e.note || '', amt: Number(e.amount) || 0, exp: e });
+      });
+    }
+    /* المعلّق محليًا */
+    var pend = (function () { try { return JSON.parse(localStorage.getItem('ctr_queue_v1') || '[]'); } catch (e) { return []; } })();
+    pend.forEach(function (it) {
+      if (it.action === 'savePayment' && (it.params.date || '') === d) {
+        var s = S.studentById(it.params.student_id);
+        rows.push({ t: 'in', name: s ? s.name : 'طالب', sub: 'مستني المزامنة · ' + (KIND[it.params.kind] || ''), amt: Number(it.params.amount) || 0, pending: true });
+      }
+      if (it.action === 'saveExpense' && (it.params.date || '') === d) {
+        rows.push({ t: 'out', name: it.params.category || 'مصروف', sub: 'مستني المزامنة', amt: Number(it.params.amount) || 0, pending: true });
+      }
+    });
+    var inT = 0, outT = 0;
+    rows.forEach(function (r) { if (r.t === 'in') inT += r.amt; else outT += r.amt; });
+    document.getElementById('kIn').textContent = money(inT);
+    document.getElementById('kOut').textContent = money(outT);
+    document.getElementById('kNet').textContent = money(inT - outT);
+    document.getElementById('cashList').innerHTML = rows.length ? rows.map(function (r) {
+      return '<div class="mrow"><div><div class="nm">' + C.esc(r.name) + (r.pending ? ' ⏳' : '') + '</div><div class="sub">' + C.esc(r.sub) + '</div></div>' +
+        '<div class="amt ' + (r.t === 'in' ? 'paid' : 'due') + '">' + (r.t === 'in' ? '+' : '-') + money(r.amt) + '</div></div>';
+    }).join('') : '<div class="muted center small">مفيش حركة في اليوم ده</div>';
+  }
+
+  /* ---------- الاشتراكات ---------- */
+  function renderDues() {
+    var m = document.getElementById('duesMonth').value || monthNow();
+    if (!summary || summary.month !== m) {
+      document.getElementById('duesList').innerHTML = '<div class="muted center small">اضغط تحديث لتحميل بيانات الشهر</div>';
+      return;
+    }
+    document.getElementById('dExp').textContent = money(summary.total_expected);
+    document.getElementById('dPaid').textContent = money(summary.total_paid);
+    document.getElementById('dRem').textContent = money(summary.total_remaining);
+    var due = (summary.rows || []).filter(function (r) { return r.remaining > 0; });
+    document.getElementById('duesNote').textContent = due.length ? (due.length + ' طالب عليهم متأخرات') : 'مفيش متأخرات الشهر ده 👌';
+    document.getElementById('duesList').innerHTML = (summary.rows || []).map(function (r) {
+      return '<div class="mrow"><div><div class="nm">' + C.esc(r.name) + '</div>' +
+        '<div class="sub">' + C.esc(r.group || 'بدون مجموعة') + ' · ' + (r.mode === 'session' ? (r.sessions + ' حصة × ' + money(r.fee)) : ('شهري ' + money(r.fee))) +
+        ' · دفع ' + money(r.paid) + '</div></div>' +
+        '<div style="text-align:left">' +
+        '<div class="amt ' + (r.remaining > 0 ? 'due' : 'paid') + '">' + (r.remaining > 0 ? money(r.remaining) : 'مسدد') + '</div>' +
+        (r.remaining > 0 ? '<button class="sm gray" data-pay="' + r.student_id + '" data-amt="' + r.remaining + '">دفع</button>' : '') +
+        '</div></div>';
+    }).join('') || '<div class="muted center small">مفيش طلاب</div>';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-pay]'), function (b) {
+      b.onclick = function () { openPay(b.getAttribute('data-pay'), b.getAttribute('data-amt')); };
+    });
+  }
+
+  /* ---------- المصروفات ---------- */
+  function renderExp() {
+    var list = (cash && cash.expenses) || [];
+    document.getElementById('expList').innerHTML = list.length ? list.slice().reverse().map(function (e) {
+      return '<div class="mrow"><div><div class="nm">' + C.esc(e.category || 'مصروف') + '</div><div class="sub">' + C.esc(e.note || '') + ' · ' + C.esc(e.date || '') + '</div></div>' +
+        '<div class="amt due">' + money(e.amount) + '</div></div>';
+    }).join('') : '<div class="muted center small">مفيش مصروفات مسجلة النهاردة</div>';
+  }
+
+  /* ---------- نافذة الدفع ---------- */
+  function fillStudents(sel) {
+    var sts = S.students();
+    document.getElementById('pStudent').innerHTML = sts.map(function (s) {
+      var g = S.groupById(s.group_id);
+      return '<option value="' + s.id + '">' + C.esc(s.name) + ' — ' + C.esc(s.code) + (g ? ' (' + C.esc(g.name) + ')' : '') + '</option>';
+    }).join('');
+    if (sel) document.getElementById('pStudent').value = sel;
+  }
+
+  function openPay(studentId, amount) {
+    fillStudents(studentId);
+    document.getElementById('pAmount').value = amount || '';
+    document.getElementById('pMonth').value = monthNow();
+    document.getElementById('pDate').value = C.todayISO();
+    document.getElementById('pNote').value = '';
+    document.getElementById('pErr').textContent = '';
+    document.getElementById('payModal').classList.add('on');
+  }
+
+  document.getElementById('payBtn').onclick = function () { openPay(null, ''); };
+  document.getElementById('expBtn').onclick = function () {
+    Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (x) { x.classList.toggle('on', x.getAttribute('data-tab') === 'exp'); });
+    ['cash', 'dues', 'exp'].forEach(function (t) { document.getElementById('tab-' + t).classList.toggle('hidden', t !== 'exp'); });
+    document.getElementById('exDate').value = C.todayISO();
+  };
+  document.getElementById('pCancel').onclick = function () { document.getElementById('payModal').classList.remove('on'); };
+  document.getElementById('payModal').addEventListener('click', function (e) { if (e.target.id === 'payModal') e.target.classList.remove('on'); });
+
+  document.getElementById('pSave').onclick = function () {
+    var sid = document.getElementById('pStudent').value;
+    var amt = Number(document.getElementById('pAmount').value);
+    var err = document.getElementById('pErr');
+    if (!sid) { err.textContent = 'اختار الطالب'; return; }
+    if (!amt || amt <= 0) { err.textContent = 'اكتب مبلغ صحيح'; return; }
+    var payment = {
+      id: '',
+      receipt_no: '',
+      date: document.getElementById('pDate').value || C.todayISO(),
+      student_id: sid,
+      amount: amt,
+      method: document.getElementById('pMethod').value,
+      kind: document.getElementById('pKind').value,
+      for_month: document.getElementById('pMonth').value || monthNow(),
+      note: document.getElementById('pNote').value.trim()
+    };
+    var btn = document.getElementById('pSave');
+    btn.disabled = true;
+    err.textContent = '';
+
+    function done(res, offline) {
+      btn.disabled = false;
+      document.getElementById('payModal').classList.remove('on');
+      if (res && res.ok && res.payment) {
+        showReceipt(res.payment);
+        C.toast('اتسجلت الدفعة · إيصال ' + res.payment.receipt_no);
+      } else if (offline) {
+        showReceipt(payment, true);
+        C.toast('اتسجلت على الجهاز — هتتزامن وهتاخد رقم إيصال');
+      } else {
+        C.toast((res && res.message) || 'مش قادر يسجل الدفعة');
+      }
+      refresh();
+    }
+
+    if (C.online()) {
+      C.call('savePayment', { payment: payment }).then(function (r) { done(r, false); })
+        .catch(function () {
+          C.send('savePayment', { payment: payment }).then(function () { done(null, true); });
+        });
+    } else {
+      C.send('savePayment', { payment: payment }).then(function () { done(null, true); });
+    }
+  };
+
+  document.getElementById('saveExpBtn').onclick = function () {
+    var amt = Number(document.getElementById('exAmount').value);
+    if (!amt || amt <= 0) { C.toast('اكتب مبلغ المصروف'); return; }
+    var exp = {
+      id: '', date: document.getElementById('exDate').value || C.todayISO(),
+      amount: amt, category: document.getElementById('exCat').value,
+      note: document.getElementById('exNote').value.trim()
+    };
+    document.getElementById('exAmount').value = '';
+    document.getElementById('exNote').value = '';
+    C.send('saveExpense', { expense: exp });
+    C.toast('اتسجل المصروف');
+    setTimeout(refresh, 900);
+  };
+
+  /* ---------- الإيصال ---------- */
+  function showReceipt(p, offline) {
+    var s = S.studentById(p.student_id);
+    var g = s ? S.groupById(s.group_id) : null;
+    var st = S.settings();
+    document.getElementById('rcLine1').textContent = st.center_line1 || '';
+    document.getElementById('rcName').textContent = st.center_name || 'السنتر';
+    document.getElementById('rcLine2').textContent = [st.center_phone, st.center_address].filter(Boolean).join(' · ');
+    document.getElementById('rcNo').textContent = p.receipt_no || 'هيظهر بعد المزامنة';
+    document.getElementById('rcDate').textContent = C.arDate(p.date);
+    document.getElementById('rcStudent').textContent = s ? s.name : '';
+    document.getElementById('rcCode').textContent = s ? s.code : '';
+    document.getElementById('rcGroup').textContent = g ? g.name : '';
+    document.getElementById('rcKind').textContent = KIND[p.kind] || '';
+    document.getElementById('rcMonth').textContent = p.kind === 'monthly' ? C.monthLabel(p.for_month) : '—';
+    document.getElementById('rcMethod').textContent = METHOD[p.method] || '';
+    document.getElementById('rcAmount').textContent = money(p.amount);
+    document.getElementById('rcNote').textContent = p.note || '—';
+    if (!offline) setTimeout(function () { window.print(); }, 350);
+  }
+
+  document.getElementById('printDayBtn').onclick = function () { window.print(); };
+
+  /* ---------- تحميل ---------- */
+  function refresh() {
+    var m = document.getElementById('duesMonth').value || monthNow();
+    var d = document.getElementById('cashDate').value || C.todayISO();
+    if (!C.online()) { renderCash(); renderDues(); renderExp(); return; }
+    C.call('moneySummary', { month: m }).then(function (r) {
+      if (r && r.ok) { summary = r; cacheMoney(); renderDues(); }
+    }).catch(function () {});
+    C.call('cashbox', { date: d }).then(function (r) {
+      if (r && r.ok) { cash = r; cacheMoney(); renderCash(); renderExp(); }
+    }).catch(function () {});
+  }
+
+  document.getElementById('refreshBtn').onclick = function () { refresh(); C.toast('بيحدث…'); };
+  document.getElementById('cashDate').addEventListener('change', function () { refresh(); });
+  document.getElementById('duesMonth').addEventListener('change', function () { refresh(); });
+
+  C.ready(function () {
+    document.getElementById('cashDate').value = C.todayISO();
+    document.getElementById('duesMonth').value = monthNow();
+    document.getElementById('exDate').value = C.todayISO();
+    loadMoney();
+    fillStudents(null);
+    renderCash(); renderDues(); renderExp();
+    Nav.paint();
+    C.refresh().then(function () { Nav.paint(); fillStudents(document.getElementById('pStudent').value); refresh(); }).catch(function () { refresh(); });
+  });
+})();
+</script>
 </body>
 </html>
