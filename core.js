@@ -299,6 +299,7 @@
     window.addEventListener('offline', paint);
     setInterval(function () { if (online() && pending() && !flushing) flush(); }, 25000);
     if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('./sw.js').catch(function () {}); } catch (e) {} }
+    if (window.CTR_PUBLIC) return;
     if (!staff()) {
       call('ping', {}, { noGate: true }).then(function (r) {
         if (r && r.ok && r.needsSetup) buildGate(null, 'setup');
