@@ -65,7 +65,10 @@
   /* ---------- قفل الموظفين ---------- */
   var gate = null;
   function buildGate(msg, mode) {
-    if (gate) return gate;
+    if (gate) {
+      if (msg) { var m = gate.querySelector('#gMsg'); if (m) m.textContent = msg; }
+      return gate;
+    }
     mode = mode || 'enter';
     gate = document.createElement('div');
     gate.id = 'ctrGate';
@@ -128,7 +131,12 @@
 
   function handleAuth(r) {
     if (r && r.ok === false) {
-      if (r.error === 'unauthorized') { lsDel(K_CODE); buildGate('الكود اتغير على جهاز تاني. اكتب كود الموظفين الجديد.'); return true; }
+      if (r.error === 'unauthorized') {
+        var had = !!staff();
+        lsDel(K_CODE);
+        buildGate(had ? 'الكود اتغير على جهاز تاني. اكتب كود الموظفين الجديد.' : null);
+        return true;
+      }
       if (r.error === 'setup_required') { buildGate(null, 'setup'); return true; }
       if (r.error === 'locked') { buildGate('محاولات كتير غلط. استنى ٥ دقايق وجرب تاني.'); return true; }
     }
