@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123a5a">
+<title>كروت الباركود — إدارة السنتر</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./app.css?v=1">
+<script src="./config.js?v=1"></script>
+<script src="./core.js?v=1"></script>
+<script src="./store.js?v=1"></script>
+<script src="./nav.js?v=1"></script>
+<style>
+.cardsgrid{display:grid;grid-template-columns:1fr;gap:10px}
+@media(min-width:520px){.cardsgrid{grid-template-columns:1fr 1fr}}
+@media print{
+  @page{size:A4;margin:8mm}
+  .cardsgrid{grid-template-columns:1fr 1fr;gap:6mm}
+  .topnav,.netstat,.noprint{display:none!important}
+}
+.ccard{border:1.5px solid #c9d6e2;border-radius:12px;padding:10px 12px;background:#fff;text-align:center;break-inside:avoid;page-break-inside:avoid}
+.ccard .cn{font-size:11px;color:#5b7183;font-weight:700;letter-spacing:.2px}
+.ccard .nm{font-size:16px;font-weight:800;color:#123a5a;margin:2px 0 0;line-height:1.35}
+.ccard .gr{font-size:11.5px;color:#5b7183;margin-bottom:4px}
+.ccard svg{max-width:100%;height:auto;display:block;margin:0 auto}
+.ccard .cd{font-size:17px;font-weight:800;letter-spacing:3px;color:#123a5a;margin-top:2px}
+.ccard .ft{font-size:9.5px;color:#8a9aab;margin-top:3px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div data-centerbar></div>
+  <h1 class="noprint">كروت الباركود</h1>
+
+  <div class="card noprint">
+    <div class="grid2">
+      <label class="fld" style="margin:0"><span>المجموعة</span><select id="group"><option value="">كل الطلاب</option></select></label>
+      <label class="fld" style="margin:0"><span>بحث</span><input type="text" id="q" placeholder="اسم أو كود"></label>
+    </div>
+    <div class="btnrow" style="margin-top:12px">
+      <button class="gray" id="printBtn">🖨️ طباعة / PDF</button>
+      <button id="showBtn">عرض الكروت</button>
+    </div>
+    <div class="hint">اطبع الكروت على ورق مقوى وقصّها. كل كارت فيه باركود Code128 والكود مكتوب تحته لو الكاميرا مش متاحة.</div>
+  </div>
+
+  <div class="cardsgrid" id="grid"></div>
+  <div class="netstat"></div>
+</div>
+
+<script>
+(function () {
+  var C128 = [11011001100,11001101100,11001100110,10010011000,10010001100,10001001100,10011001000,10011000100,10001100100,11001001000,11001000100,11000100100,10110011100,10011011100,10011001110,10111001100,10011101100,10011100110,11001110010,11001011100,11001001110,11011100100,11001110100,11101101110,11101001100,11100101100,11100100110,11101100100,11100110100,11100110010,11011011000,11011000110,11000110110,10100011000,10001011000,10001000110,10110001000,10001101000,10001100010,11010001000,11000101000,11000100010,10110111000,10110001110,10001101110,10111011000,10111000110,10001110110,11101110110,11010001110,11000101110,11011101000,11011100010,11011101110,11101011000,11101000110,11100010110,11101101000,11101100010,11100011010,11101111010,11001000010,11110001010,10100110000,10100001100,10010110000,10010000110,10000101100,10000100110,10110010000,10110000100,10011010000,10011000010,10000110100,10000110010,11000010010,11001010000,11110111010,11000010100,10001111010,10100111100,10010111100,10010011110,10111100100,10011110100,10011110010,11110100100,11110010100,11110010010,11011011110,11011110110,11110110110,10101111000,10100011110,10001011110,10111101000,10111100010,11110101000,11110100010,10111011110,10111101110,11101011110,11110101110,11010000100,11010010000,11010011100,1100011101011];
+
+  function code128bits(text) {
+    var codes = [104], i, c;
+    for (i = 0; i < text.length; i++) {
+      c = text.charCodeAt(i);
+      if (c < 32 || c > 126) throw new Error('bad char');
+      codes.push(c - 32);
+    }
+    var sum = codes[0];
+    for (i = 1; i < codes.length; i++) sum += codes[i] * i;
+    codes.push(sum % 103);
+    codes.push(106);
+    var bits = '';
+    for (i = 0; i < codes.length; i++) bits += String(C128[codes[i]]);
+    return bits;
+  }
+
+  function barcodeSVG(text, mw) {
+    mw = mw || 2;
+    var bits = code128bits(text), quiet = 10, h = 60, parts = [], i = 0;
+    while (i < bits.length) {
+      if (bits.charAt(i) === '1') {
+        var j = i;
+        while (j < bits.length && bits.charAt(j) === '1') j++;
+        parts.push('<rect x="' + (quiet + i) + '" y="0" width="' + (j - i) + '" height="' + h + '"/>');
+        i = j;
+      } else i++;
+    }
+    var total = bits.length + quiet * 2;
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="' + (total * mw) + '" height="' + h +
+      '" viewBox="0 0 ' + total + ' ' + h + '" shape-rendering="crispEdges" fill="#000">' + parts.join('') + '</svg>';
+  }
+
+  function render() {
+    var gid = document.getElementById('group').value;
+    var q = document.getElementById('q').value.trim().toLowerCase();
+    var s = S.settings();
+    var list = S.students(gid || null).filter(function (x) {
+      if (!q) return true;
+      return String(x.name).toLowerCase().indexOf(q) >= 0 || String(x.code).indexOf(q) >= 0;
+    });
+    document.getElementById('grid').innerHTML = list.map(function (st) {
+      var g = S.groupById(st.group_id);
+      var svg = '';
+      try { svg = barcodeSVG(String(st.code), 2); } catch (e) { svg = '<div class="muted small">كود غير صالح للباركود</div>'; }
+      return '<div class="ccard">' +
+        '<div class="cn">' + C.esc(s.center_name || 'السنتر') + '</div>' +
+        '<div class="nm">' + C.esc(st.name) + '</div>' +
+        '<div class="gr">' + C.esc(g ? g.name : '') + '</div>' +
+        svg +
+        '<div class="cd">' + C.esc(st.code) + '</div>' +
+        '<div class="ft">كارت حضور — يرجى عدم فقدانه</div>' +
+        '</div>';
+    }).join('') || '<div class="card center muted">مفيش طلاب.</div>';
+  }
+
+  function fillGroups() {
+    var gsel = document.getElementById('group');
+    var keep = gsel.value;
+    gsel.innerHTML = '<option value="">كل الطلاب</option>' + S.groups().map(function (g) {
+      return '<option value="' + g.id + '">' + C.esc(g.name) + '</option>';
+    }).join('');
+    if (keep) gsel.value = keep;
+  }
+
+  document.getElementById('showBtn').onclick = render;
+  document.getElementById('printBtn').onclick = function () { window.print(); };
+  document.getElementById('group').addEventListener('change', render);
+  document.getElementById('q').addEventListener('input', render);
+
+  C.ready(function () {
+    var code = new URLSearchParams(location.search).get('code');
+    if (code) { document.getElementById('q').value = code; }
+    fillGroups(); render(); Nav.paint();
+    C.refresh().then(function () { fillGroups(); render(); Nav.paint(); }).catch(function () {});
+  });
+})();
+</script>
+</body>
+</html>

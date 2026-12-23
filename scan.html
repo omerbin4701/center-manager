@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123a5a">
+<title>تسجيل الحضور — إدارة السنتر</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./app.css?v=1">
+<script src="./config.js?v=1"></script>
+<script src="./core.js?v=1"></script>
+<script src="./store.js?v=1"></script>
+<script src="./nav.js?v=1"></script>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js" onerror="window.__zxingFailed=true;"></script>
+</head>
+<body>
+<div class="app">
+  <div data-centerbar></div>
+
+  <h1>تسجيل الحضور</h1>
+
+  <div class="card">
+    <label class="fld"><span>المجموعة</span><select id="group"></select></label>
+    <div class="grid2">
+      <label class="fld" style="margin:0"><span>التاريخ</span><input type="date" id="date"></label>
+      <label class="fld" style="margin:0"><span>وقت الحصة</span><input type="time" id="slot"></label>
+    </div>
+    <div class="hint" id="groupInfo"></div>
+  </div>
+
+  <div class="banner" id="banner">
+    <div class="big">جاهز للمسح</div>
+    <div class="sub">امسح كارت الطالب بالكاميرا، أو بالسكنر اليدوي، أو اكتب الكود</div>
+  </div>
+
+  <div class="card">
+    <div class="manualrow">
+      <input type="text" id="code" inputmode="numeric" autocomplete="off" placeholder="كود الطالب" enterkeyhint="done">
+      <button id="manualBtn" class="sm">تسجيل</button>
+    </div>
+    <div class="btnrow">
+      <button class="gray" id="camBtn">📷 فتح الكاميرا</button>
+      <button class="gray" id="clearBtn">تفريغ الحصة</button>
+    </div>
+    <div class="scanbox hidden" id="scanbox" style="margin-top:12px">
+      <video id="video" playsinline muted></video>
+      <div class="ovl"><span></span></div>
+    </div>
+    <div class="scanoff hidden" id="camMsg"></div>
+  </div>
+
+  <div class="card">
+    <div class="row spread" style="margin-bottom:10px">
+      <div><b id="prog">0 / 0</b> <span class="muted small">اتسجل حضورهم</span></div>
+      <button class="sm gray" id="allBtn">الكل حاضر</button>
+    </div>
+    <div class="list" id="list"></div>
+  </div>
+
+  <div class="netstat"></div>
+</div>
+
+<script>
+(function () {
+  var sel = document.getElementById('group'), dateEl = document.getElementById('date'),
+      slotEl = document.getElementById('slot'), codeEl = document.getElementById('code'),
+      banner = document.getElementById('banner'), listEl = document.getElementById('list'),
+      video = document.getElementById('video'), scanbox = document.getElementById('scanbox'),
+      camMsg = document.getElementById('camMsg');
+  var cam = { stream: null, reader: null, det: null, timer: null, on: false };
+  var lastScan = { code: '', at: 0 };
+  var STATUS = { present: 'حاضر', late: 'متأخر', absent: 'غايب', excused: 'بعذر' };
+
+  function currentGroup() { return S.groupById(sel.value); }
+  function sessionKey() { return { date: dateEl.value, gid: sel.value, slot: slotEl.value }; }
+
+  function fillGroups() {
+    var gs = S.groups(true);
+    var want = new URLSearchParams(location.search).get('group') || sel.value || (gs[0] && gs[0].id) || '';
+    sel.innerHTML = gs.length ? gs.map(function (g) {
+      return '<option value="' + g.id + '">' + C.esc(g.name) + '</option>';
+    }).join('') : '<option value="">مفيش مجموعات</option>';
+    if (want) sel.value = want;
+    var g = currentGroup();
+    if (g && !slotEl.value) slotEl.value = g.time || '';
+    document.getElementById('groupInfo').textContent = g
+      ? ([g.days, g.teacher, g.room].filter(Boolean).join(' · ') || '')
+      : 'ضيف مجموعة الأول من صفحة المجموعات.';
+  }
+
+  function render() {
+    var g = currentGroup();
+    var sts = g ? S.students(g.id) : [];
+    var k = sessionKey();
+    var m = g ? S.attGet(k.date, k.gid, k.slot) : {};
+    var done = 0;
+    listEl.innerHTML = sts.length ? sts.map(function (s) {
+      var cur = m[String(s.id)] ? m[String(s.id)].status : '';
+      if (cur === 'present' || cur === 'late') done++;
+      return '<div class="item">' +
+        '<div class="row spread"><div class="t">' + C.esc(s.name) + '</div><span class="pill">' + C.esc(s.code) + '</span></div>' +
+        '<div class="statusbtns" style="margin-top:8px" data-sid="' + s.id + '">' +
+          ['present', 'late', 'absent', 'excused'].map(function (v) {
+            return '<button data-s="' + v + '" class="' + (cur === v ? 'on' : '') + '">' + STATUS[v] + '</button>';
+          }).join('') +
+        '</div></div>';
+    }).join('') : '<div class="card center muted">' + (g ? 'مفيش طلاب في المجموعة دي. ضيفهم من صفحة الطلاب.' : 'اختار مجموعة.') + '</div>';
+    document.getElementById('prog').textContent = done + ' / ' + sts.length;
+    Array.prototype.forEach.call(listEl.querySelectorAll('.statusbtns'), function (box) {
+      box.onclick = function (e) {
+        var b = e.target.closest('button');
+        if (!b) return;
+        var s = S.studentById(box.getAttribute('data-sid'));
+        if (!s) return;
+        S.attMark(k.date, k.gid, k.slot, s, b.getAttribute('data-s'), '');
+        showBanner(s, b.getAttribute('data-s'));
+        render();
+      };
+    });
+  }
+
+  function showBanner(student, status, extra) {
+    var cls = status === 'present' ? 'ok' : status === 'late' ? 'warn' : status === 'absent' ? 'bad' : '';
+    banner.className = 'banner ' + cls;
+    banner.innerHTML = '<div class="big">' + (extra || STATUS[status] || '') + '</div>' +
+      '<div class="nm">' + C.esc(student ? student.name : '') + '</div>' +
+      '<div class="sub">كود ' + C.esc(student ? student.code : '') + (student && S.groupById(student.group_id) ? ' · ' + C.esc(S.groupById(student.group_id).name) : '') + '</div>';
+  }
+
+  function markCode(raw) {
+    var code = String(raw || '').trim();
+    if (!code) return;
+    var now = Date.now();
+    if (code === lastScan.code && now - lastScan.at < 1500) return;
+    lastScan = { code: code, at: now };
+    var s = S.studentByCode(code);
+    if (!s) {
+      banner.className = 'banner bad';
+      banner.innerHTML = '<div class="big">كود مش موجود</div><div class="nm">' + C.esc(code) + '</div><div class="sub">راجع الكود أو ضيف الطالب</div>';
+      beep(false);
+      return;
+    }
+    var g = currentGroup();
+    if (g && String(s.group_id) !== String(g.id)) {
+      banner.className = 'banner warn';
+      banner.innerHTML = '<div class="big">الطالب مش في المجموعة دي</div><div class="nm">' + C.esc(s.name) + '</div>' +
+        '<div class="sub">مسجل في: ' + C.esc((S.groupById(s.group_id) || {}).name || 'بدون مجموعة') + '</div>';
+      beep(false);
+      return;
+    }
+    var k = sessionKey();
+    var m = S.attGet(k.date, k.gid, k.slot);
+    var cur = m[String(s.id)] && m[String(s.id)].status;
+    if (cur === 'present') {
+      showBanner(s, 'present', 'مسجل حاضر بالفعل');
+      beep(true);
+      codeEl.value = '';
+      return;
+    }
+    S.attMark(k.date, k.gid, k.slot, s, 'present', '');
+    showBanner(s, 'present');
+    beep(true);
+    codeEl.value = '';
+    render();
+  }
+
+  /* ---------- صوت تأكيد ---------- */
+  var actx = null;
+  function beep(good) {
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      var o = actx.createOscillator(), g = actx.createGain();
+      o.frequency.value = good ? 880 : 300;
+      o.connect(g); g.connect(actx.destination);
+      g.gain.setValueAtTime(0.08, actx.currentTime);
+      o.start(); o.stop(actx.currentTime + 0.09);
+    } catch (e) {}
+  }
+
+  /* ---------- الكاميرا ---------- */
+  function camNote(txt) {
+    camMsg.classList.remove('hidden');
+    camMsg.textContent = txt;
+  }
+
+  function stopCam() {
+    cam.on = false;
+    if (cam.timer) { clearInterval(cam.timer); cam.timer = null; }
+    if (cam.reader) { try { cam.reader.reset(); } catch (e) {} cam.reader = null; }
+    if (cam.stream) { cam.stream.getTracks().forEach(function (t) { t.stop(); }); cam.stream = null; }
+    scanbox.classList.add('hidden');
+    document.getElementById('camBtn').textContent = '📷 فتح الكاميرا';
+  }
+
+  function startCam() {
+    if (cam.on) { stopCam(); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      camNote('المتصفح ده مش بيدعم الكاميرا. استخدم السكنر اليدوي أو اكتب الكود.');
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+      .then(function (stream) {
+        cam.stream = stream;
+        cam.on = true;
+        video.srcObject = stream;
+        video.play();
+        scanbox.classList.remove('hidden');
+        camMsg.classList.add('hidden');
+        document.getElementById('camBtn').textContent = '⏹ إيقاف الكاميرا';
+        startDetect();
+      })
+      .catch(function (err) {
+        camNote('مش قادر يفتح الكاميرا (' + (err && err.name) + '). لازم الصفحة تكون مفتوحة على HTTPS وتسمح بالكاميرا.');
+      });
+  }
+
+  function startDetect() {
+    var ok = false;
+    if ('BarcodeDetector' in window) {
+      try {
+        cam.det = new window.BarcodeDetector({ formats: ['code_128', 'code_39', 'ean_13', 'qr_code'] });
+        ok = true;
+      } catch (e) { cam.det = null; }
+    }
+    if (ok) {
+      cam.timer = setInterval(function () {
+        if (!cam.on || !cam.det) return;
+        cam.det.detect(video).then(function (codes) {
+          if (codes && codes.length) markCode(codes[0].rawValue);
+        }).catch(function () {});
+      }, 350);
+      return;
+    }
+    if (window.ZXing && !window.__zxingFailed) {
+      try {
+        cam.reader = new window.ZXing.BrowserMultiFormatReader();
+        cam.reader.decodeFromVideoElement(video, function (result) {
+          if (result) markCode(result.getText());
+        });
+        return;
+      } catch (e) {}
+    }
+    camNote('قارئ الباركود مش متاح على المتصفح ده. استخدم السكنر اليدوي أو اكتب الكود.');
+  }
+
+  /* ---------- ربط الأحداث ---------- */
+  sel.addEventListener('change', function () {
+    var g = currentGroup();
+    slotEl.value = g ? (g.time || '') : '';
+    render(); loadSession();
+  });
+  dateEl.addEventListener('change', function () { render(); loadSession(); });
+  slotEl.addEventListener('change', function () { render(); loadSession(); });
+
+  document.getElementById('manualBtn').onclick = function () { markCode(codeEl.value); };
+  codeEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); markCode(codeEl.value); } });
+  document.getElementById('camBtn').onclick = startCam;
+  document.getElementById('allBtn').onclick = function () {
+    var g = currentGroup();
+    if (!g) return;
+    var sts = S.students(g.id), k = sessionKey();
+    if (!sts.length) return;
+    if (!confirm('تحويل كل طلاب المجموعة (' + sts.length + ') لحاضر؟')) return;
+    sts.forEach(function (s) { S.attMark(k.date, k.gid, k.slot, s, 'present', ''); });
+    C.toast('كل الطلاب اتسجلوا حاضرين');
+    render();
+  };
+  document.getElementById('clearBtn').onclick = function () {
+    var k = sessionKey();
+    if (!confirm('تفريغ حضور الحصة دي من الجهاز ده؟ (اللي اتزامن على الشيت مش بيتأثر)')) return;
+    S.attSet(k.date, k.gid, k.slot, {});
+    render();
+    C.toast('اتفرغت');
+  };
+
+  function loadSession() {
+    var k = sessionKey();
+    if (!k.gid || !C.online()) return;
+    C.call('session', { date: k.date, group_id: k.gid, slot: k.slot }).then(function (r) {
+      if (r && r.ok && r.rows) { S.attMerge(k.date, k.gid, k.slot, r.rows); render(); }
+    }).catch(function () {});
+  }
+
+  C.ready(function () {
+    dateEl.value = C.todayISO();
+    fillGroups();
+    render(); Nav.paint();
+    C.refresh().then(function () { fillGroups(); render(); Nav.paint(); loadSession(); }).catch(function () {});
+    codeEl.focus();
+  });
+})();
+</script>
+</body>
+</html>

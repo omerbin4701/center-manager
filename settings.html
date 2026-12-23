@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123a5a">
+<title>الإعدادات — إدارة السنتر</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./app.css?v=1">
+<script src="./config.js?v=1"></script>
+<script src="./core.js?v=1"></script>
+<script src="./store.js?v=1"></script>
+<script src="./nav.js?v=1"></script>
+</head>
+<body>
+<div class="app">
+  <div data-centerbar></div>
+  <h1>الإعدادات</h1>
+
+  <div class="card">
+    <h2>بيانات السنتر (تظهر في الترويسة والتقارير)</h2>
+    <label class="fld"><span>اسم السنتر</span><input type="text" id="center_name" placeholder="سنتر ..."></label>
+    <label class="fld"><span>سطر علوي (المحافظة / الإدارة)</span><input type="text" id="center_line1"></label>
+    <label class="fld"><span>سطر تحت الاسم</span><input type="text" id="center_line2"></label>
+    <div class="grid2">
+      <label class="fld"><span>تليفون السنتر</span><input type="tel" id="center_phone"></label>
+      <label class="fld"><span>اسم المسؤول</span><input type="text" id="manager_name"></label>
+    </div>
+    <label class="fld"><span>العنوان</span><input type="text" id="center_address"></label>
+    <label class="fld"><span>بادئة أرقام الإيصالات</span><input type="text" id="receipt_prefix" placeholder="REC-"></label>
+    <button id="saveBtn">حفظ البيانات</button>
+    <div id="saved" class="small" style="color:var(--ok);min-height:18px;margin-top:8px"></div>
+  </div>
+
+  <div class="card">
+    <h2>كود الموظفين</h2>
+    <div class="hint" style="margin-bottom:10px">الكود ده بيمنع أي حد يفتح بيانات السنتر من غير إذن. بيتطلب مرة واحدة على كل جهاز.</div>
+    <div class="grid2">
+      <label class="fld" style="margin:0"><span>كود جديد</span><input type="password" id="newCode" inputmode="numeric" autocomplete="off"></label>
+      <label class="fld" style="margin:0"><span>تأكيد الكود</span><input type="password" id="newCode2" inputmode="numeric" autocomplete="off"></label>
+    </div>
+    <button class="gray" id="codeBtn" style="margin-top:10px">تغيير الكود</button>
+    <div id="codeMsg" class="small" style="min-height:18px;margin-top:8px"></div>
+  </div>
+
+  <div class="card">
+    <h2>المزامنة والشيت</h2>
+    <div class="small" id="syncInfo" style="line-height:1.9"></div>
+    <div class="btnrow" style="margin-top:12px">
+      <button class="gray" id="syncBtn">مزامنة الآن</button>
+      <button class="gray" id="sheetBtn">فتح الشيت</button>
+    </div>
+    <label class="row" style="margin-top:14px;gap:10px;align-items:flex-start">
+      <input type="checkbox" id="forceOff" style="width:22px;height:22px;margin-top:4px">
+      <span class="small">تجربة الوضع بدون نت: البرنامج هيشتغل من الجهاز، وكل حاجة تتسجل هتتزامن لما ترجع تشيل العلامة.</span>
+    </label>
+  </div>
+
+  <div class="card">
+    <h2>البيانات التجريبية</h2>
+    <div class="hint" style="margin-bottom:10px">البيانات اللي جاية مع البرنامج تجريبية (أسماء وهمية) عشان تجرب من غير ما تدخل أسماء طلابك الحقيقية.</div>
+    <div class="btnrow">
+      <button class="gray" id="clearDemoBtn">امسح البيانات التجريبية</button>
+      <button class="danger" id="clearAllBtn">امسح كل البيانات</button>
+    </div>
+    <div id="resetMsg" class="small" style="min-height:18px;margin-top:8px"></div>
+  </div>
+
+  <div class="card">
+    <h2>خروج</h2>
+    <div class="hint" style="margin-bottom:10px">لو الجهاز مش بتاعك، اطلع منه. الكود هيتطلب تاني عند أول فتح.</div>
+    <button class="gray" id="logoutBtn">خروج من الجهاز</button>
+  </div>
+
+  <div class="netstat"></div>
+</div>
+
+<script>
+(function () {
+  var FIELDS = ['center_name', 'center_line1', 'center_line2', 'center_phone', 'manager_name', 'center_address', 'receipt_prefix'];
+
+  function fill() {
+    var s = S.settings();
+    FIELDS.forEach(function (f) { document.getElementById(f).value = s[f] || ''; });
+    document.getElementById('forceOff').checked = C.isForcedOffline();
+    paintSync();
+  }
+
+  function paintSync() {
+    var s = S.settings();
+    document.getElementById('syncInfo').innerHTML =
+      'الحالة: <b>' + (C.online() ? 'متصل' : 'بدون نت') + '</b><br>' +
+      C.statusText() + '<br>' +
+      (s.sheetUrl ? '' : '');
+  }
+
+  document.getElementById('saveBtn').onclick = function () {
+    var patch = {};
+    FIELDS.forEach(function (f) { patch[f] = document.getElementById(f).value.trim(); });
+    if (!patch.center_name) patch.center_name = 'سنتر الدروس الخصوصية';
+    S.saveSettings(patch);
+    document.getElementById('saved').textContent = 'اتحفظ ✓';
+    setTimeout(function () { document.getElementById('saved').textContent = ''; }, 2500);
+    Nav.paint();
+  };
+
+  document.getElementById('codeBtn').onclick = function () {
+    var a = document.getElementById('newCode').value.trim(), b = document.getElementById('newCode2').value.trim();
+    var msg = document.getElementById('codeMsg');
+    msg.style.color = 'var(--bad)';
+    if (a.length < 4) { msg.textContent = 'الكود لازم ٤ أرقام أو أكتر'; return; }
+    if (a !== b) { msg.textContent = 'التأكيد مش مطابق'; return; }
+    C.call('changeCode', { new_code: a }).then(function (r) {
+      if (r && r.ok) {
+        C.staffSet(a);
+        msg.style.color = 'var(--ok)';
+        msg.textContent = 'اتغير الكود ✓ الأجهزة التانية هتطلب الكود الجديد.';
+        document.getElementById('newCode').value = '';
+        document.getElementById('newCode2').value = '';
+      } else {
+        msg.textContent = (r && r.message) || 'مش قادر يغير الكود';
+      }
+    }).catch(function () { msg.textContent = 'محتاج نت لتغيير الكود'; });
+  };
+
+  document.getElementById('syncBtn').onclick = function () {
+    C.flush().then(function (r) {
+      C.toast(r && r.sent ? 'اتزامن ' + r.sent + ' عملية' : 'مفيش حاجة مستنية');
+      paintSync();
+    });
+  };
+
+  document.getElementById('sheetBtn').onclick = function () {
+    var s = S.settings();
+    var url = s.sheetUrl || C.cacheGet() && C.cacheGet().data && C.cacheGet().data.sheetUrl;
+    if (url) window.open(url, '_blank');
+    else C.toast('رابط الشيت هيظهر بعد أول مزامنة');
+  };
+
+  document.getElementById('forceOff').onchange = function () {
+    C.forceOffline(this.checked);
+    paintSync();
+    C.toast(this.checked ? 'الوضع بدون نت شغال' : 'رجع الاتصال — جاري المزامنة');
+  };
+
+  document.getElementById('clearDemoBtn').onclick = function () {
+    if (!confirm('مسح الطلاب التجريبيين وكل حضورهم ومدفوعاتهم؟ (بياناتك الحقيقية مش هتتأثر)')) return;
+    var d = S.data();
+    d.students = d.students.filter(function (s) { return String(s.demo) !== '1'; });
+    S.save(d);
+    C.call('resetDemo', { mode: 'demo' }).then(function (r) {
+      document.getElementById('resetMsg').textContent = r && r.ok ? 'اتمسحت البيانات التجريبية ✓' : 'اتمسحت من الجهاز — هتتمسح من الشيت عند أول مزامنة';
+      C.refresh().then(function () { fill(); Nav.paint(); });
+    }).catch(function () {
+      document.getElementById('resetMsg').textContent = 'اتمسحت من الجهاز. لما النت يرجع اضغط مزامنة.';
+    });
+    fill();
+  };
+
+  document.getElementById('clearAllBtn').onclick = function () {
+    if (!confirm('تحذير: هيتمسح كل الطلاب والمجموعات والحضور والمدفوعات نهائيًا. متأكد؟')) return;
+    if (!confirm('تأكيد أخير: مسح كل البيانات؟')) return;
+    C.call('resetDemo', { mode: 'all' }).then(function () {
+      var d = S.data();
+      d.students = []; d.groups = [];
+      S.save(d);
+      C.refresh().then(function () { fill(); Nav.paint(); });
+      document.getElementById('resetMsg').textContent = 'اتمسحت كل البيانات ✓';
+    }).catch(function () {
+      document.getElementById('resetMsg').textContent = 'محتاج نت لمسح كل البيانات من الشيت';
+    });
+  };
+
+  document.getElementById('logoutBtn').onclick = function () {
+    if (confirm('خروج من الجهاز؟')) C.logout();
+  };
+
+  C.ready(function () {
+    fill(); Nav.paint();
+    C.refresh().then(function () { fill(); Nav.paint(); }).catch(function () {});
+  });
+})();
+</script>
+</body>
+</html>

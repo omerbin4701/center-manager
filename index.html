@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123a5a">
+<title>إدارة السنتر — الرئيسية</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./app.css?v=1">
+<script src="./config.js?v=1"></script>
+<script src="./core.js?v=1"></script>
+<script src="./store.js?v=1"></script>
+<script src="./nav.js?v=1"></script>
+<style>
+.startbtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:58px;border-radius:16px;background:var(--teal);color:#fff;font-weight:800;font-size:18px;text-decoration:none;box-shadow:0 8px 22px rgba(15,143,143,.28);margin:0 0 16px}
+.startbtn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.demobar{background:#fff6e8;border:1.5px solid #f0c98a;color:#8a5a00;border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.8;margin-bottom:14px}
+.demobar a{color:#8a5a00;font-weight:800}
+</style>
+</head>
+<body>
+<div class="app">
+  <div data-centerbar></div>
+  <div id="demoBar" class="demobar hidden"></div>
+
+  <div class="stats4" id="stats"></div>
+
+  <a class="startbtn" href="scan.html">
+    <svg viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M3 12h18"/></svg>
+    ابدأ تسجيل الحضور
+  </a>
+
+  <h2 class="secttl">أقسام البرنامج</h2>
+  <div class="tiles" id="tiles"></div>
+
+  <div class="netstat"></div>
+</div>
+
+<script>
+(function () {
+  var ICONS = {
+    students: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17.5" cy="9" r="2.4"/><path d="M15.5 14.6c3 .3 5 2.3 5 5.4"/></svg>',
+    groups: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M8 4v5M16 4v5"/></svg>',
+    scan: '<svg viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>',
+    cards: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9v6M10 9v6M13 9v6M16 9v6"/></svg>',
+    settings: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.6a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 11a2 2 0 1 1 0 4z"/></svg>',
+    money: '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/></svg>',
+    reports: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>',
+    parent: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 21c0-3.9 3.1-6.6 7-6.6s7 2.7 7 6.6"/></svg>'
+  };
+  var TILES = [
+    { href: 'scan.html', icon: 'scan', lb: 'الحضور', ds: 'كاميرا أو سكنر أو يدوي' },
+    { href: 'students.html', icon: 'students', lb: 'الطلاب', ds: 'إضافة واستيراد وكروت' },
+    { href: 'groups.html', icon: 'groups', lb: 'المجموعات', ds: 'المواعيد والاشتراكات' },
+    { href: 'cards.html', icon: 'cards', lb: 'كروت الباركود', ds: 'طباعة كروت الطلاب' },
+    { href: 'money.html', icon: 'money', lb: 'الفلوس', ds: 'اشتراكات وإيصالات وخزنة' },
+    { href: 'reports.html', icon: 'reports', lb: 'التقارير', ds: 'حضور ومالية وطباعة' },
+    { href: 'parent.html', icon: 'parent', lb: 'بوابة ولي الأمر', ds: 'حضور الابن والمتأخر' },
+    { href: 'settings.html', icon: 'settings', lb: 'الإعدادات', ds: 'بيانات السنتر والنسخ' }
+  ];
+
+  function render() {
+    var s = S.settings(), st = S.todayStats();
+    document.getElementById('stats').innerHTML =
+      '<div class="stat"><div class="n">' + st.students + '</div><div class="t">طالب مسجل</div></div>' +
+      '<div class="stat"><div class="n">' + st.groups + '</div><div class="t">مجموعة</div></div>' +
+      '<div class="stat"><div class="n" style="color:var(--ok)">' + (st.present + st.late) + '</div><div class="t">حضر النهاردة</div></div>' +
+      '<div class="stat"><div class="n" style="color:var(--bad)">' + st.absent + '</div><div class="t">غايب النهاردة</div></div>';
+    document.getElementById('tiles').innerHTML = TILES.map(function (t) {
+      return '<a class="tile" href="' + t.href + '">' + ICONS[t.icon] +
+        '<div class="lb">' + t.lb + '</div><div class="ds">' + t.ds + '</div></a>';
+    }).join('');
+    var bar = document.getElementById('demoBar');
+    if (String(s.demo) === '1' && st.students > 0) {
+      bar.classList.remove('hidden');
+      bar.innerHTML = 'البيانات اللي في البرنامج دلوقتي <b>تجريبية</b> (أسماء وهمية) عشان تجرب براحتك. ' +
+        'لما تبدأ ببياناتك الحقيقية، امسح التجريبية من <a href="settings.html">الإعدادات</a>.';
+    } else bar.classList.add('hidden');
+  }
+
+  C.ready(function () {
+    render();
+    Nav.paint();
+    C.refresh().then(function () { render(); Nav.paint(); }).catch(function () {});
+  });
+})();
+</script>
+</body>
+</html>

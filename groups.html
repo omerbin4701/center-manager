@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123a5a">
+<title>المجموعات — إدارة السنتر</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./app.css?v=1">
+<script src="./config.js?v=1"></script>
+<script src="./core.js?v=1"></script>
+<script src="./store.js?v=1"></script>
+<script src="./nav.js?v=1"></script>
+</head>
+<body>
+<div class="app">
+  <div data-centerbar></div>
+
+  <div class="row spread" style="margin-bottom:12px">
+    <h1 style="margin:0">المجموعات</h1>
+    <button id="addBtn" class="sm">+ مجموعة</button>
+  </div>
+
+  <div class="card small muted" id="sum"></div>
+  <div class="list" id="list"></div>
+  <div class="netstat"></div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="sheet">
+    <h3 id="mTitle">مجموعة جديدة</h3>
+    <input type="hidden" id="fId">
+    <label class="fld"><span>اسم المجموعة *</span><input type="text" id="fName" placeholder="مثال: مجموعة ٣ ثانوي — رياضيات"></label>
+    <div class="grid2">
+      <label class="fld"><span>المادة</span><input type="text" id="fSubject" placeholder="رياضيات"></label>
+      <label class="fld"><span>المدرس</span><input type="text" id="fTeacher" placeholder="أ. مصطفى"></label>
+    </div>
+    <label class="fld"><span>أيام الحصص</span><input type="text" id="fDays" placeholder="السبت، الثلاثاء"></label>
+    <div class="grid3">
+      <label class="fld"><span>وقت الحصة</span><input type="time" id="fTime"></label>
+      <label class="fld"><span>المدة (دقيقة)</span><input type="number" id="fDuration" value="90" min="15" step="5"></label>
+      <label class="fld"><span>القاعة</span><input type="text" id="fRoom"></label>
+    </div>
+    <div class="grid2">
+      <label class="fld"><span>الاشتراك الشهري</span><input type="number" id="fMonthly" value="0" min="0" step="10"></label>
+      <label class="fld"><span>سعر الحصة</span><input type="number" id="fSession" value="0" min="0" step="5"></label>
+    </div>
+    <label class="fld"><span>الحد الأقصى للطلاب</span><input type="number" id="fCapacity" value="30" min="1"></label>
+    <div class="btnrow">
+      <button class="gray" id="cancelBtn">إلغاء</button>
+      <button id="saveBtn">حفظ</button>
+    </div>
+    <div id="err" class="small" style="color:var(--bad);margin-top:8px;min-height:18px"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var modal = document.getElementById('modal');
+  function open(g) {
+    document.getElementById('mTitle').textContent = g ? 'تعديل مجموعة' : 'مجموعة جديدة';
+    document.getElementById('fId').value = g ? g.id : '';
+    document.getElementById('fName').value = g ? g.name || '' : '';
+    document.getElementById('fSubject').value = g ? g.subject || '' : '';
+    document.getElementById('fTeacher').value = g ? g.teacher || '' : '';
+    document.getElementById('fDays').value = g ? g.days || '' : '';
+    document.getElementById('fTime').value = g ? g.time || '' : '';
+    document.getElementById('fDuration').value = g ? g.duration || 90 : 90;
+    document.getElementById('fRoom').value = g ? g.room || '' : '';
+    document.getElementById('fMonthly').value = g ? g.monthly_fee || 0 : 0;
+    document.getElementById('fSession').value = g ? g.session_fee || 0 : 0;
+    document.getElementById('fCapacity').value = g ? g.capacity || 30 : 30;
+    document.getElementById('err').textContent = '';
+    modal.classList.add('on');
+  }
+  function close() { modal.classList.remove('on'); }
+
+  function render() {
+    var gs = S.groups();
+    var total = 0;
+    gs.forEach(function (g) { total += S.students(g.id).length; });
+    document.getElementById('sum').innerHTML = gs.length
+      ? 'عدد المجموعات: <b>' + gs.length + '</b> · إجمالي الطلاب المسجلين: <b>' + total + '</b>'
+      : 'لسه مفيش مجموعات. اضغط «+ مجموعة» وابدأ.';
+    document.getElementById('list').innerHTML = gs.map(function (g) {
+      var n = S.students(g.id).length;
+      var fee = Number(g.monthly_fee) > 0 ? 'اشتراك شهري ' + C.money(g.monthly_fee) : '';
+      var sfee = Number(g.session_fee) > 0 ? ' · الحصة ' + C.money(g.session_fee) : '';
+      var when = [g.days, g.time].filter(Boolean).join(' · ');
+      return '<div class="item">' +
+        '<div class="row spread"><div class="t">' + C.esc(g.name) + '</div><span class="pill">' + n + ' طالب</span></div>' +
+        '<div class="s">' + [g.subject, g.teacher].filter(Boolean).map(C.esc).join(' — ') + '</div>' +
+        (when ? '<div class="s">🕒 ' + C.esc(when) + (g.room ? ' · ' + C.esc(g.room) : '') + '</div>' : '') +
+        (fee ? '<div class="s">' + fee + sfee + '</div>' : '') +
+        '<div class="acts">' +
+          '<button class="sm gray" data-edit="' + g.id + '">تعديل</button>' +
+          '<a class="btn sm gray" href="scan.html?group=' + encodeURIComponent(g.id) + '">تسجيل حضور</a>' +
+          '<button class="sm danger" data-del="' + g.id + '">حذف</button>' +
+        '</div></div>';
+    }).join('');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-edit]'), function (b) {
+      b.onclick = function () { open(S.groupById(b.getAttribute('data-edit'))); };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-del]'), function (b) {
+      b.onclick = function () {
+        var g = S.groupById(b.getAttribute('data-del'));
+        if (!g) return;
+        var n = S.students(g.id).length;
+        if (!confirm('حذف المجموعة «' + g.name + '»؟' + (n ? '\n' + n + ' طالب هيتفكوا من المجموعة (بياناتهم تفضل موجودة).' : ''))) return;
+        S.deleteGroup(g.id);
+        C.toast('اتحذفت المجموعة');
+        render();
+      };
+    });
+  }
+
+  document.getElementById('addBtn').onclick = function () { open(null); };
+  document.getElementById('cancelBtn').onclick = close;
+  modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
+
+  document.getElementById('saveBtn').onclick = function () {
+    var name = document.getElementById('fName').value.trim();
+    if (!name) { document.getElementById('err').textContent = 'اسم المجموعة مطلوب'; return; }
+    var g = {
+      id: document.getElementById('fId').value || '',
+      name: name,
+      subject: document.getElementById('fSubject').value.trim(),
+      teacher: document.getElementById('fTeacher').value.trim(),
+      days: document.getElementById('fDays').value.trim(),
+      time: document.getElementById('fTime').value,
+      duration: Number(document.getElementById('fDuration').value) || 90,
+      room: document.getElementById('fRoom').value.trim(),
+      monthly_fee: Number(document.getElementById('fMonthly').value) || 0,
+      session_fee: Number(document.getElementById('fSession').value) || 0,
+      capacity: Number(document.getElementById('fCapacity').value) || 30
+    };
+    S.upsertGroup(g);
+    close();
+    C.toast(g.id ? 'اتعدلت المجموعة' : 'اتضافت المجموعة');
+    render();
+  };
+
+  C.ready(function () {
+    render(); Nav.paint();
+    C.refresh().then(function () { render(); Nav.paint(); }).catch(function () {});
+  });
+})();
+</script>
+</body>
+</html>

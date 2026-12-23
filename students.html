@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123a5a">
+<title>الطلاب — إدارة السنتر</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./app.css?v=1">
+<script src="./config.js?v=1"></script>
+<script src="./core.js?v=1"></script>
+<script src="./store.js?v=1"></script>
+<script src="./nav.js?v=1"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" onerror="window.__noXLSX=true"></script>
+</head>
+<body>
+<div class="app">
+  <div data-centerbar></div>
+
+  <div class="row spread" style="margin-bottom:12px">
+    <h1 style="margin:0">الطلاب</h1>
+    <button id="addBtn" class="sm">+ طالب</button>
+  </div>
+
+  <div class="card">
+    <div class="grid2">
+      <label class="fld" style="margin:0"><span>بحث بالاسم أو الكود</span><input type="text" id="q" placeholder="اكتب اسم أو كود"></label>
+      <label class="fld" style="margin:0"><span>المجموعة</span><select id="gfilter"><option value="">كل المجموعات</option></select></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row spread">
+      <div><b id="count">0</b> <span class="muted small">طالب</span></div>
+      <button class="sm gray" id="importToggle">استيراد من إكسل</button>
+    </div>
+    <div id="importBox" class="hidden" style="margin-top:14px;border-top:1px solid var(--line);padding-top:14px">
+      <div class="hint" style="margin-bottom:10px">الملف ممكن يكون Excel (xlsx/xls) أو CSV. الأعمدة المطلوبة: <b>الاسم</b>، وكود الطالب (اختياري)، والمجموعة/الفصل، ورقم ولي الأمر (اختياري). البرنامج بيتعرف على الأعمدة من عناوينها.</div>
+      <input type="file" id="file" accept=".xlsx,.xls,.csv" style="width:100%;min-height:44px;border:1.5px dashed var(--line);border-radius:12px;padding:8px">
+      <div class="hint" style="margin:10px 0 6px">أو الصق الأسماء هنا (كل طالب في سطر، ويمكن فصل الأعمدة بفاصلة أو Tab):</div>
+      <textarea id="paste" placeholder="أحمد محمود, 1001, مجموعة ٣ ثانوي, 01012345678"></textarea>
+      <div id="importMsg" class="small" style="margin:8px 0;min-height:18px"></div>
+      <div class="btnrow">
+        <button class="gray" id="previewBtn">مراجعة قبل الاستيراد</button>
+        <button id="importBtn" disabled>استيراد</button>
+      </div>
+      <div id="previewList" class="small" style="margin-top:10px;max-height:220px;overflow:auto"></div>
+    </div>
+  </div>
+
+  <div class="list" id="list"></div>
+  <div class="netstat"></div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="sheet">
+    <h3 id="mTitle">طالب جديد</h3>
+    <input type="hidden" id="fId">
+    <label class="fld"><span>اسم الطالب *</span><input type="text" id="fName" placeholder="الاسم رباعي"></label>
+    <div class="grid2">
+      <label class="fld"><span>كود الطالب</span><input type="text" id="fCode" inputmode="numeric" placeholder="تلقائي لو فاضي"></label>
+      <label class="fld"><span>المجموعة</span><select id="fGroup"></select></label>
+    </div>
+    <div class="grid2">
+      <label class="fld"><span>رقم ولي الأمر</span><input type="tel" id="fParent" inputmode="tel" placeholder="01xxxxxxxxx"></label>
+      <label class="fld"><span>رقم الطالب</span><input type="tel" id="fStudent" inputmode="tel" placeholder="اختياري"></label>
+    </div>
+    <label class="fld"><span>طريقة الدفع</span>
+      <select id="fMode">
+        <option value="monthly">اشتراك شهري</option>
+        <option value="session">بالحصة</option>
+      </select>
+    </label>
+    <div class="grid3">
+      <label class="fld"><span>اشتراك شهري</span><input type="number" id="fMonthly" placeholder="حسب المجموعة" min="0" step="10"></label>
+      <label class="fld"><span>سعر الحصة</span><input type="number" id="fSession" placeholder="حسب المجموعة" min="0" step="5"></label>
+      <label class="fld"><span>خصم شهري</span><input type="number" id="fDiscount" value="0" min="0" step="10"></label>
+    </div>
+    <label class="fld"><span>ملاحظات</span><textarea id="fNotes" placeholder="أي ملاحظة عن الطالب"></textarea></label>
+    <div class="btnrow">
+      <button class="gray" id="cancelBtn">إلغاء</button>
+      <button id="saveBtn">حفظ</button>
+    </div>
+    <div id="err" class="small" style="color:var(--bad);margin-top:8px;min-height:18px"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var modal = document.getElementById('modal');
+  var pending = [];
+
+  function groupOptions(sel) {
+    var gs = S.groups();
+    return '<option value="">بدون مجموعة</option>' + gs.map(function (g) {
+      return '<option value="' + g.id + '"' + (String(sel) === String(g.id) ? ' selected' : '') + '>' + C.esc(g.name) + '</option>';
+    }).join('');
+  }
+
+  function open(st) {
+    document.getElementById('mTitle').textContent = st ? 'تعديل بيانات الطالب' : 'طالب جديد';
+    document.getElementById('fId').value = st ? st.id : '';
+    document.getElementById('fName').value = st ? st.name || '' : '';
+    document.getElementById('fCode').value = st ? st.code || '' : '';
+    document.getElementById('fGroup').innerHTML = groupOptions(st ? st.group_id : '');
+    document.getElementById('fParent').value = st ? st.parent_phone || '' : '';
+    document.getElementById('fStudent').value = st ? st.student_phone || '' : '';
+    document.getElementById('fMode').value = st ? (st.fee_mode || 'monthly') : 'monthly';
+    document.getElementById('fMonthly').value = st && st.monthly_fee !== '' ? st.monthly_fee : '';
+    document.getElementById('fSession').value = st && st.session_fee !== '' ? st.session_fee : '';
+    document.getElementById('fDiscount').value = st ? (st.discount || 0) : 0;
+    document.getElementById('fNotes').value = st ? st.notes || '' : '';
+    document.getElementById('err').textContent = '';
+    modal.classList.add('on');
+  }
+  function close() { modal.classList.remove('on'); }
+
+  function render() {
+    var q = document.getElementById('q').value.trim().toLowerCase();
+    var gid = document.getElementById('gfilter').value;
+    var gsel = document.getElementById('gfilter');
+    var keep = gsel.value;
+    gsel.innerHTML = '<option value="">كل المجموعات</option>' + S.groups().map(function (g) {
+      return '<option value="' + g.id + '">' + C.esc(g.name) + '</option>';
+    }).join('');
+    gsel.value = keep;
+    var list = S.students(gid || null).filter(function (s) {
+      if (!q) return true;
+      return String(s.name).toLowerCase().indexOf(q) >= 0 || String(s.code).indexOf(q) >= 0;
+    });
+    document.getElementById('count').textContent = list.length;
+    document.getElementById('list').innerHTML = list.length ? list.map(function (s) {
+      var g = S.groupById(s.group_id);
+      var mode = String(s.fee_mode) === 'session' ? 'بالحصة' : 'شهري';
+      var fee = String(s.fee_mode) === 'session'
+        ? (Number(s.session_fee) || Number(g && g.session_fee) || 0)
+        : (Number(s.monthly_fee) || Number(g && g.monthly_fee) || 0);
+      return '<div class="item">' +
+        '<div class="row spread"><div class="t">' + C.esc(s.name) + '</div><span class="pill">' + C.esc(s.code) + '</span></div>' +
+        '<div class="s">' + (g ? C.esc(g.name) : 'بدون مجموعة') + ' · ' + mode + (fee ? ' · ' + C.money(fee) : '') + '</div>' +
+        (s.parent_phone ? '<div class="s">📞 ' + C.esc(s.parent_phone) + '</div>' : '') +
+        '<div class="acts">' +
+          '<button class="sm gray" data-edit="' + s.id + '">تعديل</button>' +
+          '<a class="btn sm gray" href="cards.html?code=' + encodeURIComponent(s.code) + '">كارت</a>' +
+          '<button class="sm danger" data-del="' + s.id + '">حذف</button>' +
+        '</div></div>';
+    }).join('') : '<div class="card center muted">مفيش طلاب مطابقين. ضيف طالب أو استورد قائمة.</div>';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-edit]'), function (b) {
+      b.onclick = function () { open(S.studentById(b.getAttribute('data-edit'))); };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-del]'), function (b) {
+      b.onclick = function () {
+        var s = S.studentById(b.getAttribute('data-del'));
+        if (!s) return;
+        if (!confirm('حذف الطالب «' + s.name + '» وكل سجلات حضوره؟')) return;
+        S.deleteStudent(s.id);
+        C.toast('اتحذف الطالب');
+        render();
+      };
+    });
+  }
+
+  /* ---------- استيراد ---------- */
+  function parseCSV(text) {
+    var rows = [], line = '', row = [], q = false;
+    text = String(text).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (q) {
+        if (ch === '"') { if (text[i + 1] === '"') { line += '"'; i++; } else q = false; }
+        else line += ch;
+      } else if (ch === '"') q = true;
+      else if (ch === ',' || ch === '\t' || ch === ';') { row.push(line); line = ''; }
+      else if (ch === '\n') { row.push(line); rows.push(row); row = []; line = ''; }
+      else line += ch;
+    }
+    if (line.length || row.length) { row.push(line); rows.push(row); }
+    return rows.filter(function (r) { return r.join('').trim() !== ''; });
+  }
+
+  function mapRows(grid) {
+    if (!grid.length) return [];
+    var head = grid[0].map(function (c) { return String(c || '').trim().toLowerCase(); });
+    function find(keys) {
+      for (var i = 0; i < head.length; i++) for (var k = 0; k < keys.length; k++) if (head[i].indexOf(keys[k]) >= 0) return i;
+      return -1;
+    }
+    var iName = find(['اسم', 'name', 'الطالب']);
+    var iCode = find(['كود', 'code', 'رقم الطالب']);
+    var iGroup = find(['مجموعة', 'فصل', 'صف', 'group', 'class']);
+    var iPhone = find(['ولي', 'هاتف', 'تليفون', 'موبايل', 'رقم', 'phone', 'parent']);
+    var hasHead = iName >= 0 || iCode >= 0 || iGroup >= 0 || iPhone >= 0;
+    var start = hasHead ? 1 : 0;
+    if (!hasHead) { iName = 0; iCode = -1; iGroup = -1; iPhone = -1; }
+    var out = [];
+    for (var r = start; r < grid.length; r++) {
+      var row = grid[r];
+      var name = iName >= 0 ? String(row[iName] || '').trim() : '';
+      if (!name) continue;
+      out.push({
+        name: name,
+        code: iCode >= 0 ? String(row[iCode] || '').trim() : '',
+        group: iGroup >= 0 ? String(row[iGroup] || '').trim() : '',
+        parent_phone: iPhone >= 0 ? String(row[iPhone] || '').trim() : ''
+      });
+    }
+    return out;
+  }
+
+  function readFile(file) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      var isCSV = /\.csv$/i.test(file.name);
+      fr.onload = function () {
+        try {
+          if (!isCSV && !window.__noXLSX && window.XLSX) {
+            var wb = XLSX.read(new Uint8Array(fr.result), { type: 'array' });
+            var ws = wb.Sheets[wb.SheetNames[0]];
+            var grid = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+            resolve(mapRows(grid));
+          } else {
+            var txt = new TextDecoder('utf-8').decode(fr.result);
+            resolve(mapRows(parseCSV(txt)));
+          }
+        } catch (e) { reject(e); }
+      };
+      fr.onerror = reject;
+      fr.readAsArrayBuffer(file);
+    });
+  }
+
+  function showPreview() {
+    var msg = document.getElementById('importMsg');
+    var box = document.getElementById('previewList');
+    document.getElementById('importBtn').disabled = pending.length === 0;
+    if (!pending.length) { box.innerHTML = ''; msg.textContent = 'مفيش صفوف مقروءة'; return; }
+    msg.innerHTML = 'جاهز لاستيراد <b>' + pending.length + '</b> طالب. راجع أول الصفوف:';
+    box.innerHTML = pending.slice(0, 12).map(function (r) {
+      return '<div style="padding:4px 0;border-bottom:1px dashed var(--line)">' +
+        C.esc(r.name) + (r.code ? ' — كود ' + C.esc(r.code) : '') +
+        (r.group ? ' — ' + C.esc(r.group) : '') + (r.parent_phone ? ' — ' + C.esc(r.parent_phone) : '') + '</div>';
+    }).join('') + (pending.length > 12 ? '<div class="muted" style="padding:6px 0">…و' + (pending.length - 12) + ' كمان</div>' : '');
+  }
+
+  document.getElementById('file').addEventListener('change', function (e) {
+    var f = e.target.files[0];
+    if (!f) return;
+    document.getElementById('importMsg').textContent = 'بيقرأ الملف…';
+    readFile(f).then(function (rows) { pending = rows; showPreview(); })
+      .catch(function () { document.getElementById('importMsg').textContent = 'مش قادر يقرأ الملف. جرب CSV أو الصق الأسماء.'; });
+  });
+
+  document.getElementById('previewBtn').onclick = function () {
+    var txt = document.getElementById('paste').value;
+    if (txt.trim()) pending = mapRows(parseCSV(txt));
+    showPreview();
+  };
+
+  document.getElementById('importBtn').onclick = function () {
+    if (!pending.length) return;
+    var res = S.importStudents(pending);
+    document.getElementById('importMsg').innerHTML = 'تم استيراد <b>' + res.added + '</b> طالب جديد' + (res.updated ? ' وتحديث <b>' + res.updated + '</b>' : '') + '.';
+    document.getElementById('importBtn').disabled = true;
+    pending = [];
+    document.getElementById('previewList').innerHTML = '';
+    document.getElementById('paste').value = '';
+    document.getElementById('file').value = '';
+    C.toast('تم الاستيراد');
+    render();
+  };
+
+  document.getElementById('importToggle').onclick = function () {
+    document.getElementById('importBox').classList.toggle('hidden');
+  };
+
+  /* ---------- الحفظ ---------- */
+  document.getElementById('addBtn').onclick = function () { open(null); };
+  document.getElementById('cancelBtn').onclick = close;
+  modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
+
+  document.getElementById('saveBtn').onclick = function () {
+    var id = document.getElementById('fId').value;
+    var name = document.getElementById('fName').value.trim();
+    var code = document.getElementById('fCode').value.trim();
+    var err = document.getElementById('err');
+    err.textContent = '';
+    if (!name) { err.textContent = 'اسم الطالب مطلوب'; return; }
+    if (code) {
+      var taken = S.codeTaken(code, id);
+      if (taken) { err.textContent = 'الكود ' + code + ' مستخدم بالفعل للطالب: ' + taken.name; return; }
+    }
+    var st = {
+      id: id || '',
+      name: name,
+      code: code,
+      group_id: document.getElementById('fGroup').value,
+      parent_phone: document.getElementById('fParent').value.trim(),
+      student_phone: document.getElementById('fStudent').value.trim(),
+      fee_mode: document.getElementById('fMode').value,
+      monthly_fee: document.getElementById('fMonthly').value === '' ? '' : Number(document.getElementById('fMonthly').value),
+      session_fee: document.getElementById('fSession').value === '' ? '' : Number(document.getElementById('fSession').value),
+      discount: Number(document.getElementById('fDiscount').value) || 0,
+      notes: document.getElementById('fNotes').value.trim()
+    };
+    S.upsertStudent(st);
+    close();
+    C.toast(id ? 'اتعدلت بيانات الطالب' : 'اتضاف الطالب');
+    render();
+  };
+
+  document.getElementById('q').addEventListener('input', render);
+  document.getElementById('gfilter').addEventListener('change', render);
+
+  C.ready(function () {
+    render(); Nav.paint();
+    C.refresh().then(function () { render(); Nav.paint(); }).catch(function () {});
+  });
+})();
+</script>
+</body>
+</html>
