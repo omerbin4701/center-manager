@@ -239,6 +239,8 @@
     if (!finData) return;
     head('تقرير مالي لشهر ' + C.monthLabel(m), '');
     var pays = (finData.payments || []).filter(function (p) { return String(p.date || '').slice(0, 7) === m; });
+    var tE = 0, tP = 0, tR = 0;
+    (finData.rows || []).forEach(function (r) { tE += Number(r.expected) || 0; tP += Number(r.paid) || 0; tR += Number(r.remaining) || 0; });
     var rowsHtml = (finData.rows || []).map(function (r) {
       return '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.code) + '</td><td>' + esc(r.group || '') + '</td>' +
         '<td>' + (r.mode === 'session' ? 'بالحصة' : 'شهري') + '</td>' +
@@ -253,9 +255,9 @@
     }).join('');
     document.getElementById('finOut').innerHTML =
       '<div class="sumrow">' +
-        '<div class="s"><b>' + money(finData.total_expected) + '</b><span>المستحق</span></div>' +
-        '<div class="s"><b style="color:var(--ok)">' + money(finData.total_paid) + '</b><span>المحصّل</span></div>' +
-        '<div class="s"><b style="color:var(--bad)">' + money(finData.total_remaining) + '</b><span>المتأخر</span></div>' +
+        '<div class="s"><b>' + money(tE) + '</b><span>المستحق</span></div>' +
+        '<div class="s"><b style="color:var(--ok)">' + money(tP) + '</b><span>المحصّل</span></div>' +
+        '<div class="s"><b style="color:var(--bad)">' + money(tR) + '</b><span>المتأخر</span></div>' +
         '<div class="s"><b>' + pays.length + '</b><span>عدد الدفعات</span></div>' +
       '</div>' +
       '<h2>حساب الطلاب</h2>' +

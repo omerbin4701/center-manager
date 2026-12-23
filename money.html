@@ -249,9 +249,11 @@
       document.getElementById('duesList').innerHTML = '<div class="muted center small">اضغط تحديث لتحميل بيانات الشهر</div>';
       return;
     }
-    document.getElementById('dExp').textContent = money(summary.total_expected);
-    document.getElementById('dPaid').textContent = money(summary.total_paid);
-    document.getElementById('dRem').textContent = money(summary.total_remaining);
+    var tE = 0, tP = 0, tR = 0;
+    (summary.rows || []).forEach(function (r) { tE += Number(r.expected) || 0; tP += Number(r.paid) || 0; tR += Number(r.remaining) || 0; });
+    document.getElementById('dExp').textContent = money(tE);
+    document.getElementById('dPaid').textContent = money(tP);
+    document.getElementById('dRem').textContent = money(tR);
     var due = (summary.rows || []).filter(function (r) { return r.remaining > 0; });
     document.getElementById('duesNote').textContent = due.length ? (due.length + ' طالب عليهم متأخرات') : 'مفيش متأخرات الشهر ده 👌';
     document.getElementById('duesList').innerHTML = (summary.rows || []).map(function (r) {
