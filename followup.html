@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123a5a">
+<title>تقرير المتابعة — إدارة السنتر</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./app.css?v=2">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" onerror="window.__noXLSX=true"></script>
+<script src="./config.js?v=1"></script>
+<script src="./core.js?v=2"></script>
+<script src="./store.js?v=1"></script>
+<script src="./nav.js?v=2"></script>
+<style>
+#printHead{display:none}
+.sumbox{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:0 0 14px}
+.sumbox .s{background:#f0f5fa;border-radius:12px;padding:10px;text-align:center}
+.sumbox .s b{display:block;font-size:19px;color:var(--navy);font-variant-numeric:tabular-nums}
+.sumbox .s span{font-size:11.5px;color:var(--muted)}
+.cellp{font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums}
+.cellr{display:block;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.tbl td.n{text-align:center;white-space:nowrap}
+.good{color:var(--ok)}.mid{color:var(--late)}.low{color:var(--bad)}
+.gname{font-size:16px;font-weight:800;color:var(--navy);margin:16px 0 8px;border-right:4px solid var(--gold);padding-right:8px}
+.sigs{display:none;justify-content:space-between;margin-top:34px;font-size:13px}
+.sigs div{width:44%;text-align:center;border-top:1.5px solid #333;padding-top:6px}
+.legend{font-size:12px;color:var(--muted);line-height:1.8;margin-top:10px}
+@media print{
+  .noprint,.topnav,.netstat,.centerbar,[data-centerbar],h1{display:none!important}
+  #printHead{display:block!important}
+  .sigs{display:flex!important}
+  .tbl{font-size:11.5px}
+  .tbl th,.tbl td{padding:4px 5px}
+  .gname{page-break-after:avoid}
+  table{page-break-inside:auto}
+  tr{page-break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div data-centerbar></div>
+  <h1 class="noprint">تقرير المتابعة</h1>
+
+  <div id="printHead" class="printhead">
+    <div class="ph-line" id="phLine1"></div>
+    <div class="ph-name" id="phName"></div>
+    <div class="ph-line" id="phLine2"></div>
+    <div class="ph-title">تقرير متابعة الواجب والدرجات</div>
+    <div class="ph-line" id="phSub"></div>
+  </div>
+
+  <div class="card noprint">
+    <div class="grid2">
+      <label class="fld"><span>المجموعة</span><select id="grp"><option value="">كل المجموعات</option></select></label>
+      <label class="fld"><span>الفترة</span>
+        <select id="quick">
+          <option value="all">من البداية</option>
+          <option value="month">الشهر الحالي</option>
+          <option value="30">آخر ٣٠ يوم</option>
+          <option value="term">آخر ٣ شهور</option>
+        </select>
+      </label>
+    </div>
+    <div class="grid2">
+      <label class="fld"><span>من تاريخ</span><input type="date" id="from"></label>
+      <label class="fld"><span>إلى تاريخ</span><input type="date" id="to"></label>
+    </div>
+    <div class="btnrow">
+      <button class="gray" id="printBtn">🖨️ طباعة A4</button>
+      <button id="runBtn">عرض التقرير</button>
+    </div>
+    <div class="btnrow one" style="margin-top:10px">
+      <button class="gray" id="xlsBtn">⬇️ تصدير إكسل</button>
+    </div>
+    <div id="msg" class="small" style="min-height:18px;margin-top:6px"></div>
+  </div>
+
+  <div class="card" id="out"><div class="muted center small">اضغط «عرض التقرير»</div></div>
+
+  <div class="sigs" id="sigs">
+    <div id="sigRight">إعداد / أ. مصطفى الصعيدي</div>
+    <div>اعتماد / التوقيع</div>
+  </div>
+
+  <div class="netstat noprint"></div>
+</div>
+
+<script>
+(function () {
+  var TYPES = [['hw', 'الواجب'], ['weekly', 'أسبوعي'], ['monthly', 'شهري'], ['comprehensive', 'شامل']];
+  var LAST = { at: 0, data: null, gid: '', from: '', to: '' };
+  var K_LAST = 'ctr_followup_last';
+
+  function el(id) { return document.getElementById(id); }
+  function pctTxt(p) { return p === null ? '—' : Math.round(p * 100) + '%'; }
+  function numTxt(n) { return String(Math.round(n * 10) / 10); }
+  function cls(p) { if (p === null) return ''; return p >= 75 ? 'good' : (p >= 50 ? 'mid' : 'low'); }
+  function cell(stat) {
+    if (!stat || !stat.count) return '<span class="muted">—</span>';
+    return '<span class="cellp ' + cls(stat.pct) + '">' + pctTxt(stat.pct) + '</span>' +
+      '<span class="cellr">' + numTxt(stat.score) + '/' + numTxt(stat.max) + '</span>';
+  }
+
+  function saveLast(d) { try { localStorage.setItem(K_LAST, JSON.stringify(d)); } catch (e) {} }
+  function readLast() { try { return JSON.parse(localStorage.getItem(K_LAST) || 'null'); } catch (e) { return null; } }
+
+  /* ------- الحساب ------- */
+  function build(data, gid) {
+    var groups = S.groups(true).filter(function (g) { return !gid || String(g.id) === String(gid); });
+    var out = [];
+    var byHw = {}, byExam = {};
+    for (var i = 0; i < data.hwMarks.length; i++) {
+      var m = data.hwMarks[i];
+      byHw[String(m.homework_id) + '|' + String(m.student_id)] = m;
+    }
+    for (var j = 0; j < data.examMarks.length; j++) {
+      var x = data.examMarks[j];
+      byExam[String(x.exam_id) + '|' + String(x.student_id)] = x;
+    }
+    for (var gi = 0; gi < groups.length; gi++) {
+      var g = groups[gi];
+      var hws = data.homeworks.filter(function (h) { return String(h.group_id) === String(g.id); });
+      var exs = data.exams.filter(function (e) { return String(e.group_id) === String(g.id); });
+      var sts = S.students(g.id);
+      var rows = [];
+      for (var si = 0; si < sts.length; si++) {
+        var s = sts[si];
+        var r = { id: s.id, name: s.name, code: s.code, hw: { score: 0, max: 0, count: 0, missing: 0 }, weekly: { score: 0, max: 0, count: 0 }, monthly: { score: 0, max: 0, count: 0 }, comprehensive: { score: 0, max: 0, count: 0 } };
+        for (var hi = 0; hi < hws.length; hi++) {
+          var h = hws[hi], hm = byHw[String(h.id) + '|' + String(s.id)];
+          if (!hm) continue;
+          if (hm.status === 'missing') { r.hw.missing++; continue; }
+          if (hm.status !== 'ok') continue;
+          r.hw.score += Number(hm.score || 0);
+          r.hw.max += Number(h.max || 0);
+          r.hw.count++;
+        }
+        for (var ei = 0; ei < exs.length; ei++) {
+          var e = exs[ei], em = byExam[String(e.id) + '|' + String(s.id)];
+          if (!em || em.status !== 'ok') continue;
+          var t = String(e.type);
+          if (!r[t]) continue;
+          r[t].score += Number(em.score || 0);
+          r[t].max += Number(e.max || 0);
+          r[t].count++;
+        }
+        var parts = [], keys = ['hw', 'weekly', 'monthly', 'comprehensive'];
+        for (var k = 0; k < keys.length; k++) {
+          var st = r[keys[k]];
+          st.pct = st.max > 0 ? (st.score / st.max) : null;
+          if (st.pct !== null) parts.push(st.pct);
+        }
+        r.overall = parts.length ? parts.reduce(function (a, b) { return a + b; }, 0) / parts.length : null;
+        rows.push(r);
+      }
+      var withData = rows.filter(function (x) { return x.overall !== null; });
+      var avg = withData.length ? withData.reduce(function (a, b) { return a + b.overall; }, 0) / withData.length : null;
+      var missTotal = rows.reduce(function (a, b) { return a + b.hw.missing; }, 0);
+      var weak = withData.slice().sort(function (a, b) { return a.overall - b.overall; }).slice(0, 5);
+      out.push({ group: g, rows: rows, avg: avg, withData: withData.length, missTotal: missTotal, weak: weak, hwCount: hws.length, examCount: exs.length });
+    }
+    return out;
+  }
+
+  function render(data, gid) {
+    var blocks = build(data, gid);
+    var html = '';
+    var totalStudents = 0, allAvgParts = [], totalMiss = 0;
+    for (var i = 0; i < blocks.length; i++) {
+      totalStudents += blocks[i].rows.length;
+      totalMiss += blocks[i].missTotal;
+      if (blocks[i].avg !== null) allAvgParts.push(blocks[i].avg);
+    }
+    var overall = allAvgParts.length ? allAvgParts.reduce(function (a, b) { return a + b; }, 0) / allAvgParts.length : null;
+    html += '<div class="sumbox">' +
+      '<div class="s"><b>' + totalStudents + '</b><span>طالب</span></div>' +
+      '<div class="s"><b>' + (blocks.length) + '</b><span>مجموعة</span></div>' +
+      '<div class="s"><b class="' + cls(overall) + '">' + pctTxt(overall) + '</b><span>متوسط عام</span></div>' +
+      '<div class="s"><b class="' + (totalMiss ? 'low' : '') + '">' + totalMiss + '</b><span>واجب ناقص</span></div>' +
+      '</div>';
+
+    for (var b = 0; b < blocks.length; b++) {
+      var bl = blocks[b];
+      if (!bl.rows.length) continue;
+      html += '<div class="gname">' + C.esc(bl.group.name) + '</div>';
+      html += '<div class="hint" style="margin-bottom:8px">' +
+        'طلاب: <b>' + bl.rows.length + '</b> · واجبات في الفترة: <b>' + bl.hwCount + '</b> · امتحانات: <b>' + bl.examCount + '</b> · ' +
+        'متوسط المجموعة: <b class="' + cls(bl.avg) + '">' + pctTxt(bl.avg) + '</b>' +
+        (bl.missTotal ? ' · واجبات ناقصة: <b class="low">' + bl.missTotal + '</b>' : '') + '</div>';
+      html += '<div class="scrollx"><table class="tbl"><thead><tr>' +
+        '<th>الطالب</th><th>الواجب</th><th>أسبوعي</th><th>شهري</th><th>شامل</th><th>المتوسط</th><th>ناقص</th>' +
+        '</tr></thead><tbody>';
+      var rows = bl.rows.slice().sort(function (a, c) { return String(a.name).localeCompare(String(c.name), 'ar'); });
+      for (var r = 0; r < rows.length; r++) {
+        var w = rows[r];
+        html += '<tr><td>' + C.esc(w.name) + '</td>' +
+          '<td class="n">' + cell(w.hw) + '</td>' +
+          '<td class="n">' + cell(w.weekly) + '</td>' +
+          '<td class="n">' + cell(w.monthly) + '</td>' +
+          '<td class="n">' + cell(w.comprehensive) + '</td>' +
+          '<td class="n"><span class="cellp ' + cls(w.overall) + '">' + pctTxt(w.overall) + '</span></td>' +
+          '<td class="n">' + (w.hw.missing ? '<span class="pill bad">' + w.hw.missing + '</span>' : '<span class="muted">—</span>') + '</td></tr>';
+      }
+      html += '</tbody></table></div>';
+      if (bl.weak.length) {
+        html += '<div class="hint" style="margin-top:8px">أضعف الطلاب: ' +
+          bl.weak.map(function (x) { return C.esc(x.name) + ' (' + pctTxt(x.overall) + ')'; }).join(' · ') + '</div>';
+      }
+    }
+    html += '<div class="legend">طريقة الحساب: النسبة لكل نوع = مجموع درجات الطالب ÷ مجموع الدرجات النهائية للمسجّل له في الفترة. ' +
+      'المتوسط = متوسط نسب الأنواع اللي ليها درجات. «ناقص» = واجبات اتسجلت إن الطالب ما سلّمهاش.</div>';
+    el('out').innerHTML = html || '<div class="muted center small">مفيش بيانات في الفترة دي</div>';
+
+    var s = S.settings();
+    el('phLine1').textContent = s.center_line1 || '';
+    el('phName').textContent = s.center_name || '';
+    el('phLine2').textContent = s.center_line2 || '';
+    var gname = gid ? ((S.groupById(gid) || {}).name || '') : 'كل المجموعات';
+    el('phSub').textContent = 'المجموعة: ' + gname + ' · الفترة: ' + (el('from').value ? C.arDate(el('from').value) : 'من البداية') + ' إلى ' + (el('to').value ? C.arDate(el('to').value) : 'آخر يوم');
+    el('sigRight').textContent = 'إعداد / ' + (s.manager_name || 'أ. مصطفى الصعيدي');
+    return blocks;
+  }
+
+  var LASTBLOCKS = null;
+
+  function run() {
+    var gid = el('grp').value, from = el('from').value, to = el('to').value;
+    el('msg').textContent = '';
+    el('out').innerHTML = '<div class="muted center small">بيجيب البيانات…</div>';
+    C.call('followup', { group_id: gid, from: from, to: to }).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.message) || 'error');
+      var data = { homeworks: r.homeworks || [], hwMarks: r.hwMarks || [], exams: r.exams || [], examMarks: r.examMarks || [] };
+      LAST = { at: Date.now(), data: data, gid: gid, from: from, to: to };
+      saveLast(LAST);
+      LASTBLOCKS = render(data, gid);
+    }).catch(function () {
+      var c = readLast();
+      if (c && c.data) {
+        LAST = c;
+        LASTBLOCKS = render(c.data, gid);
+        el('msg').style.color = 'var(--late)';
+        el('msg').textContent = 'مفيش نت دلوقتي — التقرير المعروض آخر نسخة محفوظة على الجهاز.';
+      } else {
+        el('out').innerHTML = '<div class="muted center small">مش عارف أجيب البيانات. اتأكد من النت وجرب تاني.</div>';
+      }
+    });
+  }
+
+  function setQuick(v) {
+    var d = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var iso = function (x) { return x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate()); };
+    if (v === 'all') { el('from').value = ''; el('to').value = ''; }
+    else if (v === 'month') { el('from').value = iso(new Date(d.getFullYear(), d.getMonth(), 1)); el('to').value = ''; }
+    else if (v === '30') { var a = new Date(d.getTime() - 30 * 86400000); el('from').value = iso(a); el('to').value = ''; }
+    else if (v === 'term') { var b = new Date(d.getTime() - 90 * 86400000); el('from').value = iso(b); el('to').value = ''; }
+  }
+
+  function exportXls() {
+    if (!LASTBLOCKS) { C.toast('اعرض التقرير الأول'); return; }
+    var aoa = [];
+    var s = S.settings();
+    aoa.push([s.center_name || 'السنتر']);
+    aoa.push(['تقرير متابعة الواجب والدرجات']);
+    aoa.push(['الفترة', (el('from').value || 'من البداية') + ' → ' + (el('to').value || 'آخر يوم')]);
+    aoa.push([]);
+    for (var i = 0; i < LASTBLOCKS.length; i++) {
+      var bl = LASTBLOCKS[i];
+      if (!bl.rows.length) continue;
+      aoa.push(['المجموعة: ' + bl.group.name]);
+      aoa.push(['الطالب', 'الواجب %', 'الواجب', 'أسبوعي %', 'أسبوعي', 'شهري %', 'شهري', 'شامل %', 'شامل', 'المتوسط %', 'واجبات ناقصة']);
+      var rows = bl.rows.slice().sort(function (a, c) { return String(a.name).localeCompare(String(c.name), 'ar'); });
+      for (var r = 0; r < rows.length; r++) {
+        var w = rows[r];
+        function two(st) { return st && st.count ? [Math.round(st.pct * 100), numTxt(st.score) + '/' + numTxt(st.max)] : ['', '']; }
+        var h1 = two(w.hw), w1 = two(w.weekly), m1 = two(w.monthly), c1 = two(w.comprehensive);
+        aoa.push([w.name, h1[0], h1[1], w1[0], w1[1], m1[0], m1[1], c1[0], c1[1], w.overall === null ? '' : Math.round(w.overall * 100), w.hw.missing]);
+      }
+      aoa.push(['متوسط المجموعة %', bl.avg === null ? '' : Math.round(bl.avg * 100)]);
+      aoa.push([]);
+    }
+    var name = 'متابعة-الواجب-' + C.todayISO() + '.xlsx';
+    if (window.XLSX && !window.__noXLSX) {
+      var ws = XLSX.utils.aoa_to_sheet(aoa);
+      var wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'متابعة');
+      XLSX.writeFile(wb, name);
+    } else {
+      var csv = aoa.map(function (row) {
+        return row.map(function (c) { return '"' + String(c === undefined ? '' : c).replace(/"/g, '""') + '"'; }).join(',');
+      }).join('\r\n');
+      var blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name.replace('.xlsx', '.csv');
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    }
+  }
+
+  C.ready(function () {
+    el('runBtn').addEventListener('click', run);
+    el('printBtn').addEventListener('click', function () { window.print(); });
+    el('xlsBtn').addEventListener('click', exportXls);
+    el('quick').addEventListener('change', function () { setQuick(el('quick').value); });
+    Nav.paint();
+    C.refresh().then(function () {
+      var gs = S.groups(true), html = '<option value="">كل المجموعات</option>';
+      for (var i = 0; i < gs.length; i++) html += '<option value="' + C.esc(gs[i].id) + '">' + C.esc(gs[i].name) + '</option>';
+      el('grp').innerHTML = html;
+      Nav.paint();
+      run();
+    }).catch(function () { run(); });
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123a5a">
+<title>الواجب — إدارة السنتر</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./app.css?v=2">
+<script src="./config.js?v=1"></script>
+<script src="./core.js?v=2"></script>
+<script src="./store.js?v=1"></script>
+<script src="./nav.js?v=2"></script>
+<style>
+.hrow{display:grid;grid-template-columns:1fr 140px;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.hrow:last-child{border-bottom:0}
+.hname{font-weight:700;font-size:15.5px;color:var(--navy);line-height:1.35}
+.hname .cd{display:block;font-size:11.5px;color:var(--muted);font-weight:600}
+.hctl{display:flex;gap:6px;align-items:center;justify-content:flex-end}
+.hctl input.sc{width:66px;min-height:44px;text-align:center;font-size:17px;padding:4px 6px;font-variant-numeric:tabular-nums}
+.hctl .miss{min-height:44px;padding:4px 9px;font-size:13px;border-radius:11px;background:#fff;color:var(--bad);border:1.5px solid #efb4b4;font-weight:800}
+.hctl .miss.on{background:#fdeeee;border-color:var(--bad)}
+.hctl .nb{min-height:44px;padding:4px 9px;font-size:15px;border-radius:11px;background:#eef2f7;color:var(--navy);border:1.5px solid var(--line)}
+.hctl .nb.on{background:#eef4fd;border-color:#b3cdf0}
+.hnote{grid-column:1/-1;margin-top:2px}
+.hnote input{min-height:42px;font-size:14.5px}
+@media(max-width:400px){.hrow{grid-template-columns:1fr 122px}.hctl input.sc{width:58px}}
+.hwitem{cursor:pointer}
+</style>
+</head>
+<body>
+<div class="app">
+  <div data-centerbar></div>
+  <h1>الواجب</h1>
+
+  <div class="card">
+    <h2>حصة الواجب</h2>
+    <div class="grid2">
+      <label class="fld"><span>المجموعة</span><select id="grp"></select></label>
+      <label class="fld"><span>تاريخ الحصة</span><input type="date" id="date"></label>
+    </div>
+    <div class="grid2">
+      <label class="fld"><span>عنوان الواجب (اختياري)</span><input type="text" id="title" placeholder="مثال: تمارين صفحة ٢٠"></label>
+      <label class="fld"><span>الدرجة النهائية</span><input type="number" id="max" inputmode="decimal" min="0" step="0.5" placeholder="مثال: 10"></label>
+    </div>
+    <label class="fld"><span>ملاحظة على الواجب (اختياري)</span><input type="text" id="hnote"></label>
+    <div class="btnrow one"><button id="openBtn">افتح حصة الواجب</button></div>
+    <div id="msg" class="small" style="min-height:18px;margin-top:6px"></div>
+  </div>
+
+  <div class="card hidden" id="marksCard">
+    <h2>درجات الواجب</h2>
+    <div class="hint" id="marksHint"></div>
+    <div id="rows"></div>
+    <div class="btnrow" style="margin-top:12px">
+      <button class="gray" id="allMissing">الكل ناقص</button>
+      <button id="saveMarks">حفظ الدرجات</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>واجبات مسجلة</h2>
+    <div class="hint" style="margin-bottom:10px">اختار المجموعة عشان تشوف واجباتها، واضغط على أي واجب تفتحه وتعدّل درجاته.</div>
+    <div id="list" class="list"><div class="muted small center">مفيش واجبات لسه</div></div>
+  </div>
+
+  <div class="netstat"></div>
+</div>
+
+<script>
+(function () {
+  var ALL = { homeworks: [], hwMarks: [] };
+  var state = { gid: '', hw: null, loaded: false };
+  var els = {};
+
+  function el(id) { return document.getElementById(id); }
+  function group() { return S.groupById(state.gid); }
+  function students() { return state.gid ? S.students(state.gid) : []; }
+  function marksOf(hid) {
+    var out = {};
+    for (var i = 0; i < ALL.hwMarks.length; i++) {
+      var m = ALL.hwMarks[i];
+      if (String(m.homework_id) === String(hid)) out[String(m.student_id)] = m;
+    }
+    return out;
+  }
+  function missingCount(hid) {
+    var n = 0, m = marksOf(hid);
+    for (var k in m) if (m.hasOwnProperty(k) && m[k].status === 'missing') n++;
+    return n;
+  }
+  function hwLabel(h) {
+    var t = h.title ? h.title : 'واجب';
+    return t + ' — من ' + h.max;
+  }
+
+  function fillGroups() {
+    var gs = S.groups(true), cur = state.gid;
+    var html = '<option value="">اختار المجموعة</option>';
+    for (var i = 0; i < gs.length; i++) {
+      html += '<option value="' + C.esc(gs[i].id) + '"' + (String(gs[i].id) === String(cur) ? ' selected' : '') + '>' + C.esc(gs[i].name) + '</option>';
+    }
+    el('grp').innerHTML = html;
+  }
+
+  function lastMax() {
+    var best = null;
+    for (var i = 0; i < ALL.homeworks.length; i++) {
+      var h = ALL.homeworks[i];
+      if (String(h.group_id) !== String(state.gid)) continue;
+      if (!best || String(h.date) > String(best.date)) best = h;
+    }
+    return best ? best.max : '';
+  }
+
+  function fetchAll() {
+    if (!state.gid) return Promise.resolve(null);
+    return C.call('followup', { group_id: state.gid }).then(function (r) {
+      if (r && r.ok) {
+        ALL.homeworks = r.homeworks || [];
+        ALL.hwMarks = r.hwMarks || [];
+        return r;
+      }
+      throw new Error((r && r.message) || 'error');
+    });
+  }
+
+  function renderList() {
+    var box = el('list');
+    if (!state.gid) { box.innerHTML = '<div class="muted small center">اختار المجموعة الأول</div>'; return; }
+    var hs = ALL.homeworks.slice().sort(function (a, b) { return String(b.date) < String(a.date) ? -1 : 1; });
+    if (!hs.length) { box.innerHTML = '<div class="muted small center">مفيش واجبات مسجلة للمجموعة دي</div>'; return; }
+    var html = '';
+    for (var i = 0; i < hs.length; i++) {
+      var h = hs[i], miss = missingCount(h.id);
+      html += '<div class="item hwitem" data-id="' + C.esc(h.id) + '">' +
+        '<div class="t">' + C.esc(hwLabel(h)) + '</div>' +
+        '<div class="s">' + C.esc(C.arDate(h.date)) + (h.title ? '' : '') + (miss ? ' · <span class="pill bad">' + miss + ' ناقص</span>' : '') + '</div>' +
+        '<div class="acts"><button class="sm gray" data-open="' + C.esc(h.id) + '">فتح الدرجات</button>' +
+        '<button class="sm danger" data-del="' + C.esc(h.id) + '">حذف</button></div>' +
+        '</div>';
+    }
+    box.innerHTML = html;
+  }
+
+  function renderMarks() {
+    var h = state.hw;
+    if (!h) { el('marksCard').classList.add('hidden'); return; }
+    el('marksCard').classList.remove('hidden');
+    el('marksHint').innerHTML = 'درجة كل طالب من <b>' + C.esc(h.max) + '</b>. اضغط «ناقص» لو الطالب مسلّمش الواجب، و«✎» لو عايز تكتب ملاحظة.';
+    var sts = students(), m = marksOf(h.id), html = '';
+    for (var i = 0; i < sts.length; i++) {
+      var s = sts[i], k = String(s.id), mk = m[k] || null;
+      var score = (mk && mk.status === 'ok') ? mk.score : '';
+      var isMiss = !!(mk && mk.status === 'missing');
+      var note = mk ? (mk.note || '') : '';
+      html += '<div class="hrow" data-sid="' + C.esc(k) + '">' +
+        '<div class="hname">' + C.esc(s.name) + '<span class="cd">كود ' + C.esc(s.code) + '</span></div>' +
+        '<div class="hctl">' +
+        '<input type="number" class="sc" inputmode="decimal" step="0.5" min="0" placeholder="—" value="' + C.esc(score) + '">' +
+        '<button type="button" class="miss' + (isMiss ? ' on' : '') + '">ناقص</button>' +
+        '<button type="button" class="nb' + (note ? ' on' : '') + '">✎</button>' +
+        '</div>' +
+        '<div class="hnote' + (note ? '' : ' hidden') + '"><input type="text" placeholder="ملاحظة على الطالب" value="' + C.esc(note) + '"></div>' +
+        '</div>';
+    }
+    el('rows').innerHTML = html || '<div class="muted small center">مفيش طلاب في المجموعة</div>';
+  }
+
+  function rowData() {
+    var out = [], rows = el('rows').querySelectorAll('.hrow');
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i], sid = r.getAttribute('data-sid');
+      var sc = r.querySelector('input.sc'), miss = r.querySelector('.miss').classList.contains('on');
+      var note = r.querySelector('.hnote input');
+      var val = String(sc.value || '').trim();
+      out.push({
+        student_id: sid,
+        student_name: (S.studentById(sid) || {}).name || '',
+        score: miss ? '' : val,
+        status: miss ? 'missing' : (val === '' ? '' : 'ok'),
+        note: note ? String(note.value || '').trim() : ''
+      });
+    }
+    return out;
+  }
+
+  function openSession(h) {
+    state.hw = h;
+    el('date').value = h.date;
+    el('title').value = h.title || '';
+    el('max').value = h.max;
+    el('hnote').value = h.note || '';
+    renderMarks();
+    try { el('marksCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+  }
+
+  function findLocal(gid, date, title) {
+    for (var i = 0; i < ALL.homeworks.length; i++) {
+      var h = ALL.homeworks[i];
+      if (String(h.group_id) === String(gid) && String(h.date) === String(date) && String(h.title || '') === String(title || '')) return h;
+    }
+    return null;
+  }
+
+  function open() {
+    var gid = el('grp').value, date = el('date').value, max = Number(el('max').value), title = el('title').value.trim();
+    el('msg').textContent = '';
+    if (!gid) { el('msg').style.color = 'var(--bad)'; el('msg').textContent = 'اختار المجموعة الأول'; return; }
+    if (!date) { el('msg').style.color = 'var(--bad)'; el('msg').textContent = 'اكتب تاريخ الحصة'; return; }
+    if (!(max > 0)) { el('msg').style.color = 'var(--bad)'; el('msg').textContent = 'اكتب الدرجة النهائية للواجب'; return; }
+    var g = S.groupById(gid);
+    var ex = findLocal(gid, date, title);
+    var hw = {
+      id: ex ? ex.id : S.newId('HW'),
+      date: date, group_id: gid, group_name: g ? g.name : '',
+      slot: g ? (g.time || '') : '', title: title, max: max, note: el('hnote').value.trim()
+    };
+    if (ex) { for (var k in hw) if (hw.hasOwnProperty(k)) ex[k] = hw[k]; }
+    else ALL.homeworks.push(hw);
+    C.send('saveHomework', { homework: hw }).then(function () {
+      if (C.online()) fetchAll().then(function () { renderList(); }).catch(function () {});
+    });
+    el('msg').style.color = 'var(--ok)';
+    el('msg').textContent = ex ? 'تم تحديث بيانات الواجب' : 'تم حفظ الواجب — اكتب الدرجات تحت';
+    openSession(hw);
+    renderList();
+  }
+
+  function saveMarks() {
+    if (!state.hw) return;
+    var rows = rowData();
+    var miss = 0, filled = 0;
+    for (var i = 0; i < rows.length; i++) { if (rows[i].status === 'missing') miss++; if (rows[i].status === 'ok') filled++; }
+    C.send('saveHomeworkMarks', { homework_id: state.hw.id, rows: rows }).then(function (r) {
+      if (r && r.rejected && r.rejected.length) { C.toast('الدرجات اترفضت: ' + (r.rejected[0].error || '')); return; }
+      C.toast('تم حفظ درجات الواجب');
+    });
+    /* تحديث محلي فوري للقائمة */
+    var keep = ALL.hwMarks.filter(function (m) { return String(m.homework_id) !== String(state.hw.id); });
+    for (var j = 0; j < rows.length; j++) {
+      if (!rows[j].status && !rows[j].note) continue;
+      keep.push({ homework_id: state.hw.id, student_id: rows[j].student_id, score: rows[j].score, status: rows[j].status, note: rows[j].note });
+    }
+    ALL.hwMarks = keep;
+    renderList();
+  }
+
+  function bindRows() {
+    el('rows').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('button') : null;
+      if (!b) return;
+      var row = b.closest('.hrow');
+      if (!row) return;
+      if (b.classList.contains('miss')) {
+        b.classList.toggle('on');
+        if (b.classList.contains('on')) row.querySelector('input.sc').value = '';
+      } else if (b.classList.contains('nb')) {
+        b.classList.toggle('on');
+        var n = row.querySelector('.hnote');
+        n.classList.toggle('hidden', !b.classList.contains('on'));
+        if (!n.classList.contains('hidden')) { try { n.querySelector('input').focus(); } catch (er) {} }
+      }
+    });
+    el('rows').addEventListener('input', function (e) {
+      var t = e.target;
+      if (t && t.classList.contains('sc')) {
+        var row = t.closest('.hrow');
+        if (row && String(t.value || '').trim() !== '') row.querySelector('.miss').classList.remove('on');
+      }
+    });
+  }
+
+  function bindList() {
+    el('list').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('button') : null;
+      if (!b) {
+        var item = e.target.closest ? e.target.closest('.hwitem') : null;
+        if (item) { var id0 = item.getAttribute('data-id'); var h0 = ALL.homeworks.filter(function (x) { return String(x.id) === String(id0); })[0]; if (h0) openSession(h0); }
+        return;
+      }
+      var id = b.getAttribute('data-open');
+      if (id) {
+        var h = ALL.homeworks.filter(function (x) { return String(x.id) === String(id); })[0];
+        if (h) openSession(h);
+        return;
+      }
+      var del = b.getAttribute('data-del');
+      if (del) {
+        if (!confirm('تحذف الواجب ده ودرجاته؟')) return;
+        C.send('deleteHomework', { id: del });
+        ALL.homeworks = ALL.homeworks.filter(function (x) { return String(x.id) !== String(del); });
+        ALL.hwMarks = ALL.hwMarks.filter(function (m) { return String(m.homework_id) !== String(del); });
+        if (state.hw && String(state.hw.id) === String(del)) { state.hw = null; el('marksCard').classList.add('hidden'); }
+        renderList();
+        C.toast('تم حذف الواجب');
+      }
+    });
+  }
+
+  C.ready(function () {
+    els.grp = el('grp');
+    el('date').value = C.todayISO();
+    fillGroups();
+    renderList();
+    bindRows();
+    bindList();
+    el('grp').addEventListener('change', function () {
+      state.gid = el('grp').value;
+      state.hw = null;
+      el('marksCard').classList.add('hidden');
+      var lm = lastMax();
+      el('max').value = lm === '' ? '' : lm;
+      renderList();
+      fetchAll().then(function () {
+        var m = lastMax();
+        if (!el('max').value && m !== '') el('max').value = m;
+        renderList();
+      }).catch(function () {});
+    });
+    el('openBtn').addEventListener('click', open);
+    el('saveMarks').addEventListener('click', saveMarks);
+    el('allMissing').addEventListener('click', function () {
+      var rows = el('rows').querySelectorAll('.hrow');
+      for (var i = 0; i < rows.length; i++) {
+        rows[i].querySelector('input.sc').value = '';
+        rows[i].querySelector('.miss').classList.add('on');
+      }
+    });
+    Nav.paint();
+    C.refresh().then(function () {
+      fillGroups();
+      if (!state.gid) {
+        var gs = S.groups(true);
+        if (gs.length) { el('grp').value = gs[0].id; state.gid = gs[0].id; }
+      }
+      Nav.paint();
+      renderList();
+      fetchAll().then(function () {
+        var m = lastMax();
+        if (!el('max').value && m !== '') el('max').value = m;
+        renderList();
+      }).catch(function () {});
+    }).catch(function () {});
+  });
+})();
+</script>
+</body>
+</html>

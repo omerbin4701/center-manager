@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123a5a">
+<title>الامتحانات — إدارة السنتر</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./app.css?v=2">
+<script src="./config.js?v=1"></script>
+<script src="./core.js?v=2"></script>
+<script src="./store.js?v=1"></script>
+<script src="./nav.js?v=2"></script>
+<style>
+.hrow{display:grid;grid-template-columns:1fr 140px;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.hrow:last-child{border-bottom:0}
+.hname{font-weight:700;font-size:15.5px;color:var(--navy);line-height:1.35}
+.hname .cd{display:block;font-size:11.5px;color:var(--muted);font-weight:600}
+.hctl{display:flex;gap:6px;align-items:center;justify-content:flex-end}
+.hctl input.sc{width:66px;min-height:44px;text-align:center;font-size:17px;padding:4px 6px;font-variant-numeric:tabular-nums}
+.hctl .miss{min-height:44px;padding:4px 9px;font-size:13px;border-radius:11px;background:#fff;color:var(--bad);border:1.5px solid #efb4b4;font-weight:800}
+.hctl .miss.on{background:#fdeeee;border-color:var(--bad)}
+.hctl .nb{min-height:44px;padding:4px 9px;font-size:15px;border-radius:11px;background:#eef2f7;color:var(--navy);border:1.5px solid var(--line)}
+.hctl .nb.on{background:#eef4fd;border-color:#b3cdf0}
+.hnote{grid-column:1/-1;margin-top:2px}
+.hnote input{min-height:42px;font-size:14.5px}
+@media(max-width:400px){.hrow{grid-template-columns:1fr 122px}.hctl input.sc{width:58px}}
+.exitem{cursor:pointer}
+.typetabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}
+.typetabs button{background:#fff;color:var(--navy);border:1.5px solid var(--line);border-radius:11px;min-height:40px;font-size:13px;font-weight:800;padding:4px}
+.typetabs button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div data-centerbar></div>
+  <h1>الامتحانات</h1>
+
+  <div class="card">
+    <h2>امتحان جديد</h2>
+    <div class="grid2">
+      <label class="fld"><span>المجموعة</span><select id="grp"></select></label>
+      <label class="fld"><span>نوع الامتحان</span>
+        <select id="type">
+          <option value="weekly">أسبوعي</option>
+          <option value="monthly">شهري</option>
+          <option value="comprehensive">شامل</option>
+        </select>
+      </label>
+    </div>
+    <div class="grid2">
+      <label class="fld"><span>التاريخ</span><input type="date" id="date"></label>
+      <label class="fld"><span>الدرجة النهائية</span><input type="number" id="max" inputmode="decimal" min="0" step="0.5" placeholder="مثال: 20"></label>
+    </div>
+    <label class="fld"><span>اسم الامتحان (اختياري)</span><input type="text" id="name" placeholder="مثال: الأسبوع الرابع"></label>
+    <label class="fld"><span>ملاحظة (اختياري)</span><input type="text" id="enote"></label>
+    <div class="btnrow one"><button id="createBtn">حفظ الامتحان</button></div>
+    <div id="msg" class="small" style="min-height:18px;margin-top:6px"></div>
+  </div>
+
+  <div class="card hidden" id="marksCard">
+    <h2 id="marksTitle">درجات الامتحان</h2>
+    <div class="hint" id="marksHint"></div>
+    <div id="rows"></div>
+    <div class="btnrow" style="margin-top:12px">
+      <button class="gray" id="allAbsent">الكل غايب</button>
+      <button id="saveMarks">حفظ الدرجات</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>الامتحانات المسجلة</h2>
+    <div class="typetabs" id="tabs">
+      <button data-t="" class="on">الكل</button>
+      <button data-t="weekly">أسبوعي</button>
+      <button data-t="monthly">شهري</button>
+      <button data-t="comprehensive">شامل</button>
+    </div>
+    <div id="list" class="list"><div class="muted small center">اختار المجموعة</div></div>
+  </div>
+
+  <div class="netstat"></div>
+</div>
+
+<script>
+(function () {
+  var TYPES = { weekly: 'أسبوعي', monthly: 'شهري', comprehensive: 'شامل' };
+  var ALL = { exams: [], examMarks: [] };
+  var state = { gid: '', exam: null, filter: '' };
+
+  function el(id) { return document.getElementById(id); }
+  function students() { return state.gid ? S.students(state.gid) : []; }
+  function marksOf(eid) {
+    var out = {};
+    for (var i = 0; i < ALL.examMarks.length; i++) {
+      var m = ALL.examMarks[i];
+      if (String(m.exam_id) === String(eid)) out[String(m.student_id)] = m;
+    }
+    return out;
+  }
+  function enteredCount(eid) {
+    var m = marksOf(eid), n = 0;
+    for (var k in m) if (m.hasOwnProperty(k) && (m[k].status === 'ok' || m[k].status === 'absent')) n++;
+    return n;
+  }
+
+  function fillGroups() {
+    var gs = S.groups(true), cur = state.gid;
+    var html = '<option value="">اختار المجموعة</option>';
+    for (var i = 0; i < gs.length; i++) {
+      html += '<option value="' + C.esc(gs[i].id) + '"' + (String(gs[i].id) === String(cur) ? ' selected' : '') + '>' + C.esc(gs[i].name) + '</option>';
+    }
+    el('grp').innerHTML = html;
+  }
+
+  function fetchAll() {
+    if (!state.gid) return Promise.resolve(null);
+    return C.call('followup', { group_id: state.gid }).then(function (r) {
+      if (r && r.ok) {
+        ALL.exams = r.exams || [];
+        ALL.examMarks = r.examMarks || [];
+        return r;
+      }
+      throw new Error((r && r.message) || 'error');
+    });
+  }
+
+  function renderList() {
+    var box = el('list');
+    if (!state.gid) { box.innerHTML = '<div class="muted small center">اختار المجموعة الأول</div>'; return; }
+    var es = ALL.exams.filter(function (e) { return !state.filter || String(e.type) === state.filter; });
+    es.sort(function (a, b) { return String(b.date) < String(a.date) ? -1 : 1; });
+    if (!es.length) { box.innerHTML = '<div class="muted small center">مفيش امتحانات مسجلة</div>'; return; }
+    var html = '';
+    for (var i = 0; i < es.length; i++) {
+      var e = es[i], n = enteredCount(e.id);
+      html += '<div class="item exitem" data-id="' + C.esc(e.id) + '">' +
+        '<div class="t">' + C.esc(e.name) + ' <span class="pill info">' + C.esc(TYPES[e.type] || e.type) + '</span></div>' +
+        '<div class="s">' + C.esc(C.arDate(e.date)) + ' · من ' + C.esc(e.max) + ' · اتسجل ' + n + ' من ' + students().length + '</div>' +
+        '<div class="acts"><button class="sm gray" data-open="' + C.esc(e.id) + '">إدخال الدرجات</button>' +
+        '<button class="sm danger" data-del="' + C.esc(e.id) + '">حذف</button></div>' +
+        '</div>';
+    }
+    box.innerHTML = html;
+  }
+
+  function renderMarks() {
+    var e = state.exam;
+    if (!e) { el('marksCard').classList.add('hidden'); return; }
+    el('marksCard').classList.remove('hidden');
+    el('marksTitle').innerHTML = 'درجات: ' + C.esc(e.name) + ' <span class="pill info">' + C.esc(TYPES[e.type] || e.type) + '</span>';
+    el('marksHint').innerHTML = 'الدرجة من <b>' + C.esc(e.max) + '</b>. اضغط «غايب» لو الطالب ما حضرش الامتحان، و«✎» لملاحظة.';
+    var sts = students(), m = marksOf(e.id), html = '';
+    for (var i = 0; i < sts.length; i++) {
+      var s = sts[i], k = String(s.id), mk = m[k] || null;
+      var score = (mk && mk.status === 'ok') ? mk.score : '';
+      var isAbs = !!(mk && mk.status === 'absent');
+      var note = mk ? (mk.note || '') : '';
+      html += '<div class="hrow" data-sid="' + C.esc(k) + '">' +
+        '<div class="hname">' + C.esc(s.name) + '<span class="cd">كود ' + C.esc(s.code) + '</span></div>' +
+        '<div class="hctl">' +
+        '<input type="number" class="sc" inputmode="decimal" step="0.5" min="0" placeholder="—" value="' + C.esc(score) + '">' +
+        '<button type="button" class="miss' + (isAbs ? ' on' : '') + '">غايب</button>' +
+        '<button type="button" class="nb' + (note ? ' on' : '') + '">✎</button>' +
+        '</div>' +
+        '<div class="hnote' + (note ? '' : ' hidden') + '"><input type="text" placeholder="ملاحظة على الطالب" value="' + C.esc(note) + '"></div>' +
+        '</div>';
+    }
+    el('rows').innerHTML = html || '<div class="muted small center">مفيش طلاب في المجموعة</div>';
+  }
+
+  function rowData() {
+    var out = [], rows = el('rows').querySelectorAll('.hrow');
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i], sid = r.getAttribute('data-sid');
+      var sc = r.querySelector('input.sc'), abs = r.querySelector('.miss').classList.contains('on');
+      var note = r.querySelector('.hnote input');
+      var val = String(sc.value || '').trim();
+      out.push({
+        student_id: sid,
+        student_name: (S.studentById(sid) || {}).name || '',
+        score: abs ? '' : val,
+        status: abs ? 'absent' : (val === '' ? '' : 'ok'),
+        note: note ? String(note.value || '').trim() : ''
+      });
+    }
+    return out;
+  }
+
+  function openExam(e) {
+    state.exam = e;
+    el('type').value = e.type;
+    el('date').value = e.date;
+    el('max').value = e.max;
+    el('name').value = e.name || '';
+    el('enote').value = e.note || '';
+    renderMarks();
+    try { el('marksCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (er) {}
+  }
+
+  function findLocal(gid, type, date, name) {
+    for (var i = 0; i < ALL.exams.length; i++) {
+      var e = ALL.exams[i];
+      if (String(e.group_id) === String(gid) && String(e.type) === String(type) && String(e.date) === String(date) && String(e.name || '') === String(name || '')) return e;
+    }
+    return null;
+  }
+
+  function create() {
+    var gid = el('grp').value, type = el('type').value, date = el('date').value;
+    var max = Number(el('max').value), name = el('name').value.trim(), note = el('enote').value.trim();
+    el('msg').textContent = '';
+    function bad(t) { el('msg').style.color = 'var(--bad)'; el('msg').textContent = t; }
+    if (!gid) return bad('اختار المجموعة الأول');
+    if (!date) return bad('اكتب تاريخ الامتحان');
+    if (!(max > 0)) return bad('اكتب الدرجة النهائية للامتحان');
+    var g = S.groupById(gid);
+    var full = name || (TYPES[type] + ' — ' + date);
+    var ex = findLocal(gid, type, date, name);
+    var exam = {
+      id: ex ? ex.id : S.newId('EXM'), name: full, type: type, date: date,
+      group_id: gid, group_name: g ? g.name : '', max: max, note: note
+    };
+    if (ex) { for (var k in exam) if (exam.hasOwnProperty(k)) ex[k] = exam[k]; }
+    else ALL.exams.push(exam);
+    C.send('saveExam', { exam: exam }).then(function () {
+      if (C.online()) fetchAll().then(function () { renderList(); }).catch(function () {});
+    });
+    el('msg').style.color = 'var(--ok)';
+    el('msg').textContent = 'تم حفظ الامتحان — اكتب الدرجات تحت';
+    openExam(exam);
+    renderList();
+  }
+
+  function saveMarks() {
+    if (!state.exam) return;
+    var rows = rowData();
+    C.send('saveExamMarks', { exam_id: state.exam.id, rows: rows }).then(function (r) {
+      if (r && r.rejected && r.rejected.length) { C.toast('الدرجات اترفضت: ' + (r.rejected[0].error || '')); return; }
+      C.toast('تم حفظ درجات الامتحان');
+    });
+    var keep = ALL.examMarks.filter(function (m) { return String(m.exam_id) !== String(state.exam.id); });
+    for (var j = 0; j < rows.length; j++) {
+      if (!rows[j].status && !rows[j].note) continue;
+      keep.push({ exam_id: state.exam.id, student_id: rows[j].student_id, score: rows[j].score, status: rows[j].status, note: rows[j].note });
+    }
+    ALL.examMarks = keep;
+    renderList();
+  }
+
+  function bind() {
+    el('rows').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('button') : null;
+      if (!b) return;
+      var row = b.closest('.hrow');
+      if (!row) return;
+      if (b.classList.contains('miss')) {
+        b.classList.toggle('on');
+        if (b.classList.contains('on')) row.querySelector('input.sc').value = '';
+      } else if (b.classList.contains('nb')) {
+        b.classList.toggle('on');
+        var n = row.querySelector('.hnote');
+        n.classList.toggle('hidden', !b.classList.contains('on'));
+        if (!n.classList.contains('hidden')) { try { n.querySelector('input').focus(); } catch (er) {} }
+      }
+    });
+    el('rows').addEventListener('input', function (e) {
+      var t = e.target;
+      if (t && t.classList.contains('sc')) {
+        var row = t.closest('.hrow');
+        if (row && String(t.value || '').trim() !== '') row.querySelector('.miss').classList.remove('on');
+      }
+    });
+    el('list').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('button') : null;
+      if (!b) {
+        var it = e.target.closest ? e.target.closest('.exitem') : null;
+        if (it) { var id0 = it.getAttribute('data-id'); var e0 = ALL.exams.filter(function (x) { return String(x.id) === String(id0); })[0]; if (e0) openExam(e0); }
+        return;
+      }
+      var id = b.getAttribute('data-open');
+      if (id) { var ex = ALL.exams.filter(function (x) { return String(x.id) === String(id); })[0]; if (ex) openExam(ex); return; }
+      var del = b.getAttribute('data-del');
+      if (del) {
+        if (!confirm('تحذف الامتحان ده ودرجاته؟')) return;
+        C.send('deleteExam', { id: del });
+        ALL.exams = ALL.exams.filter(function (x) { return String(x.id) !== String(del); });
+        ALL.examMarks = ALL.examMarks.filter(function (m) { return String(m.exam_id) !== String(del); });
+        if (state.exam && String(state.exam.id) === String(del)) { state.exam = null; el('marksCard').classList.add('hidden'); }
+        renderList();
+        C.toast('تم حذف الامتحان');
+      }
+    });
+    el('tabs').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('button') : null;
+      if (!b) return;
+      var bs = el('tabs').querySelectorAll('button');
+      for (var i = 0; i < bs.length; i++) bs[i].classList.remove('on');
+      b.classList.add('on');
+      state.filter = b.getAttribute('data-t') || '';
+      renderList();
+    });
+  }
+
+  C.ready(function () {
+    el('date').value = C.todayISO();
+    fillGroups();
+    bind();
+    el('grp').addEventListener('change', function () {
+      state.gid = el('grp').value;
+      state.exam = null;
+      el('marksCard').classList.add('hidden');
+      renderList();
+      fetchAll().then(renderList).catch(function () {});
+    });
+    el('createBtn').addEventListener('click', create);
+    el('saveMarks').addEventListener('click', saveMarks);
+    el('allAbsent').addEventListener('click', function () {
+      var rows = el('rows').querySelectorAll('.hrow');
+      for (var i = 0; i < rows.length; i++) {
+        rows[i].querySelector('input.sc').value = '';
+        rows[i].querySelector('.miss').classList.add('on');
+      }
+    });
+    Nav.paint();
+    C.refresh().then(function () {
+      fillGroups();
+      if (!state.gid) {
+        var gs = S.groups(true);
+        if (gs.length) { el('grp').value = gs[0].id; state.gid = gs[0].id; }
+      }
+      Nav.paint();
+      renderList();
+      fetchAll().then(renderList).catch(function () {});
+    }).catch(function () {});
+  });
+})();
+</script>
+</body>
+</html>
