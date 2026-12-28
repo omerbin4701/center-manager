@@ -15,14 +15,25 @@
   }
   function buildNav() {
     var cur = current();
-    var nav = document.createElement('nav');
-    nav.className = 'topnav';
+    var app = document.querySelector('.app');
+    if (!app) return;
+    /* شريط واحد بس: نستخدم الموجود بدل ما نضيف جديد كل مرة، ونشيل أي نسخ متكررة */
+    var found = document.querySelectorAll('nav.topnav');
+    var nav = found[0];
+    for (var i = 1; i < found.length; i++) {
+      if (found[i].parentNode) found[i].parentNode.removeChild(found[i]);
+    }
+    if (!nav) {
+      nav = document.createElement('nav');
+      nav.className = 'topnav';
+      app.insertBefore(nav, app.firstChild);
+    }
+    if (nav.getAttribute('data-cur') === cur) return;
+    nav.setAttribute('data-cur', cur);
     nav.innerHTML = PAGES.map(function (p) {
       var on = (p.href === cur) ? ' class="on"' : '';
       return '<a href="' + p.href + '"' + on + '>' + p.label + '</a>';
     }).join('');
-    var app = document.querySelector('.app');
-    if (app) app.insertBefore(nav, app.firstChild);
   }
   function settings() {
     var c = window.C && C.cacheGet();

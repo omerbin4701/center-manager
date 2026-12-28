@@ -1,12 +1,19 @@
 /* sw.js — تخزين نسخة من صفحات البرنامج على الجهاز عشان يفتح بدون نت */
-var CACHE = 'ctr-v8';
+var CACHE = 'ctr-v9';
 var FILES = [
   './', './index.html', './students.html', './groups.html', './scan.html',
   './cards.html', './settings.html', './money.html', './reports.html', './parent.html', './app.css', './config.js', './core.js', './store.js', './nav.js'
 ];
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
+  /* cache:'reload' عشان كل تحديث يجيب أحدث نسخة من الملفات من الشبكة مش من كاش المتصفح */
+  e.waitUntil(caches.open(CACHE).then(function (c) {
+    return Promise.all(FILES.map(function (f) {
+      return fetch(new Request(f, { cache: 'reload' })).then(function (res) {
+        if (res && res.status === 200) return c.put(new Request(f), res);
+      }).catch(function () {});
+    }));
+  }).then(function () { return self.skipWaiting(); }));
 });
 
 self.addEventListener('activate', function (e) {
