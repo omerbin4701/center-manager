@@ -34,6 +34,7 @@
   .sumrow .s b{font-size:15.5px}
   .tbl{font-size:12.5px}
   .tbl th,.tbl td{padding:5px 4px}
+  .hide-sm{display:none}
 }
 @media print{
   .sigs{display:flex!important}
@@ -244,13 +245,13 @@
     /* الدرجات */
     html += '<div class="sechead"><h2>الدرجات</h2><span class="cnt">المتوسط العام: <b class="' + pctCls(g.overall) + '">' + pct(g.overall) + '</b></span></div>';
     var typeRows = [['hw', 'الواجب'], ['weekly', 'أسبوعي'], ['monthly', 'شهري'], ['comprehensive', 'شامل']];
-    html += '<div class="scrollx"><table class="tbl"><thead><tr><th>النوع</th><th>المجموع</th><th>من</th><th>النسبة</th><th>عدد</th></tr></thead><tbody>' +
+    html += '<div class="scrollx"><table class="tbl"><thead><tr><th>النوع</th><th>المجموع</th><th>من</th><th>النسبة</th><th class="hide-sm">عدد</th></tr></thead><tbody>' +
       typeRows.map(function (t) {
         var stt = t[0] === 'hw' ? g.hw : g.ty[t[0]];
         return '<tr><td>' + t[1] + '</td><td>' + (stt.count ? numTxt(stt.score) : '—') + '</td>' +
           '<td>' + (stt.count ? numTxt(stt.max) : '—') + '</td>' +
           '<td class="' + pctCls(stt.count ? stt.pct : null) + '">' + (stt.count ? pct(stt.pct) : '—') + '</td>' +
-          '<td>' + (stt.count || 0) + '</td></tr>';
+          '<td class="hide-sm">' + (stt.count || 0) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
 
     if (g.items.length) {
@@ -284,11 +285,11 @@
       '</tbody></table></div>';
 
     if ((d.payments || []).length) {
-      html += '<div class="scrollx" style="margin-top:8px"><table class="tbl"><thead><tr><th>التاريخ</th><th>الإيصال</th><th>المبلغ</th><th>النوع</th><th>الطريقة</th><th>عن شهر</th></tr></thead><tbody>' +
+      html += '<div class="scrollx" style="margin-top:8px"><table class="tbl"><thead><tr><th>التاريخ</th><th>الإيصال</th><th>المبلغ</th><th>النوع</th><th class="hide-sm">الطريقة</th><th>عن شهر</th></tr></thead><tbody>' +
         d.payments.map(function (p) {
           return '<tr><td>' + dmy(p.date) + '</td><td>' + esc(p.receipt_no || '') + '</td>' +
             '<td class="okc">' + money(p.amount) + '</td><td>' + esc(KIND[p.kind] || 'أخرى') + '</td>' +
-            '<td>' + esc(METHOD[p.method] || p.method || '—') + '</td>' +
+            '<td class="hide-sm">' + esc(METHOD[p.method] || p.method || '—') + '</td>' +
             '<td>' + (p.for_month ? C.monthLabel(String(p.for_month).slice(0, 7)) : '—') + '</td></tr>';
         }).join('') + '</tbody></table></div>';
     } else {
