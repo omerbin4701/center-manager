@@ -28,6 +28,11 @@
 .badc{color:var(--bad);font-weight:800}
 .sigs{display:none;justify-content:space-between;margin-top:34px;font-size:13px}
 .sigs div{width:45%;text-align:center;border-top:1.5px solid #333;padding-top:6px}
+@media(max-width:430px){
+  .sumrow{grid-template-columns:repeat(2,1fr)}
+  .btnrow.three button{font-size:13px;padding:0 4px;min-height:48px}
+  .sumrow .s b{font-size:15.5px}
+}
 @media print{
   .sigs{display:flex!important}
   .card{border:0;padding:0;box-shadow:none}
