@@ -1,9 +1,9 @@
 /* sw.js — تخزين نسخة من صفحات البرنامج على الجهاز عشان يفتح بدون نت */
-var CACHE = 'ctr-v10';
+var CACHE = 'ctr-v11';
 var FILES = [
   './', './index.html', './students.html', './groups.html', './scan.html',
   './cards.html', './settings.html', './money.html', './reports.html', './parent.html',
-  './homework.html', './exams.html', './followup.html',
+  './homework.html', './exams.html', './followup.html', './student-report.html',
   './app.css', './config.js', './core.js', './store.js', './nav.js'
 ];
 

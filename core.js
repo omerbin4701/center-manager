@@ -206,13 +206,16 @@
     if (!staff()) return Promise.reject(new Error('auth'));
     var item = enqueue(action, params);
     if (!online()) return Promise.resolve({ queued: true, pending: pending() });
-    return flush().then(function () {
+    return flush().then(function (res) {
       var still = readQ().some(function (x) { return x.id === item.id; });
-      return { queued: still, pending: pending(), sent: !still };
+      return {
+        queued: still, pending: pending(), sent: !still,
+        rejected: (res && res.rejected) || [], error: (res && res.error) || ''
+      };
     });
   }
 
-  var PERMANENT = { dup_code: 1, bad: 1, not_found: 1, bad_code: 1, already: 1, unknown_action: 1 };
+  var PERMANENT = { dup_code: 1, bad: 1, not_found: 1, bad_code: 1, already: 1, unknown_action: 1, score_over_max: 1 };
 
   var flushing = false, lastError = '';
   function flush() {

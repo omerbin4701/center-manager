@@ -8,6 +8,7 @@
     { href: 'homework.html', label: 'الواجب', id: 'homework' },
     { href: 'exams.html', label: 'الامتحانات', id: 'exams' },
     { href: 'followup.html', label: 'المتابعة', id: 'followup' },
+    { href: 'student-report.html', label: 'تقرير طالب', id: 'sreport' },
     { href: 'money.html', label: 'الفلوس', id: 'money' },
     { href: 'reports.html', label: 'التقارير', id: 'reports' },
     { href: 'settings.html', label: 'الإعدادات', id: 'settings' }

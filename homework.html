@@ -6,11 +6,11 @@
 <meta name="theme-color" content="#123a5a">
 <title>الواجب — إدارة السنتر</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./app.css?v=2">
+<link rel="stylesheet" href="./app.css?v=3">
 <script src="./config.js?v=1"></script>
-<script src="./core.js?v=2"></script>
-<script src="./store.js?v=1"></script>
-<script src="./nav.js?v=2"></script>
+<script src="./core.js?v=3"></script>
+<script src="./store.js?v=2"></script>
+<script src="./nav.js?v=3"></script>
 <style>
 .hrow{display:grid;grid-template-columns:1fr 140px;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .hrow:last-child{border-bottom:0}
@@ -25,6 +25,10 @@
 .hnote{grid-column:1/-1;margin-top:2px}
 .hnote input{min-height:42px;font-size:14.5px}
 @media(max-width:400px){.hrow{grid-template-columns:1fr 122px}.hctl input.sc{width:58px}}
+.hctl input.sc.bad{border-color:var(--bad);background:#fdeeee;color:var(--bad);font-weight:800}
+.herr{grid-column:1/-1;color:var(--bad);font-size:12.5px;font-weight:800;margin-top:2px;line-height:1.5}
+.herr.hidden{display:none}
+#marksMsg{color:var(--bad);font-weight:800;font-size:13px;line-height:1.7;min-height:18px;margin-top:8px}
 .hwitem{cursor:pointer}
 </style>
 </head>
@@ -56,6 +60,7 @@
       <button class="gray" id="allMissing">الكل ناقص</button>
       <button id="saveMarks">حفظ الدرجات</button>
     </div>
+    <div id="marksMsg"></div>
   </div>
 
   <div class="card">
@@ -154,13 +159,15 @@
       var score = (mk && mk.status === 'ok') ? mk.score : '';
       var isMiss = !!(mk && mk.status === 'missing');
       var note = mk ? (mk.note || '') : '';
+      var over = (String(score) !== '' && Number(score) > Number(h.max)) ? ' bad' : '';
       html += '<div class="hrow" data-sid="' + C.esc(k) + '">' +
         '<div class="hname">' + C.esc(s.name) + '<span class="cd">كود ' + C.esc(s.code) + '</span></div>' +
         '<div class="hctl">' +
-        '<input type="number" class="sc" inputmode="decimal" step="0.5" min="0" placeholder="—" value="' + C.esc(score) + '">' +
+        '<input type="number" class="sc' + over + '" inputmode="decimal" step="0.5" min="0" max="' + C.esc(h.max) + '" placeholder="—" value="' + C.esc(score) + '">' +
         '<button type="button" class="miss' + (isMiss ? ' on' : '') + '">ناقص</button>' +
         '<button type="button" class="nb' + (note ? ' on' : '') + '">✎</button>' +
         '</div>' +
+        '<div class="herr' + (over ? '' : ' hidden') + '">' + (over ? 'الدرجة أكبر من النهائية (' + C.esc(h.max) + ')' : '') + '</div>' +
         '<div class="hnote' + (note ? '' : ' hidden') + '"><input type="text" placeholder="ملاحظة على الطالب" value="' + C.esc(note) + '"></div>' +
         '</div>';
     }
@@ -227,13 +234,60 @@
     renderList();
   }
 
+  function hwMax() { return state.hw ? (Number(state.hw.max) || 0) : 0; }
+
+  /* تحقق من درجة واحدة: بترجع نص الخطأ أو '' لو سليمة */
+  function scoreError(val) {
+    var v = String(val == null ? '' : val).trim();
+    if (v === '') return '';
+    var n = Number(v);
+    if (!isFinite(n)) return 'الدرجة مش رقم';
+    if (n < 0) return 'الدرجة أقل من صفر';
+    var mx = hwMax();
+    if (mx > 0 && n > mx) return 'الدرجة ' + n + ' أكبر من النهائية (' + mx + ')';
+    return '';
+  }
+
+  function paintScore(input) {
+    var row = input.closest('.hrow');
+    if (!row) return true;
+    var err = row.querySelector('.herr');
+    var msg = scoreError(input.value);
+    input.classList.toggle('bad', !!msg);
+    if (err) {
+      err.textContent = msg;
+      err.classList.toggle('hidden', !msg);
+    }
+    return !msg;
+  }
+
   function saveMarks() {
     if (!state.hw) return;
+    var msgBox = el('marksMsg');
+    msgBox.textContent = '';
+    var inputs = el('rows').querySelectorAll('input.sc');
+    var bad = 0, first = null;
+    for (var i = 0; i < inputs.length; i++) {
+      if (!paintScore(inputs[i])) {
+        bad++;
+        if (!first) first = inputs[i];
+      }
+    }
+    if (bad) {
+      msgBox.textContent = 'مش هينفع أحفظ: ' + bad + ' طالب درجته أكبر من الدرجة النهائية (' + hwMax() + '). الدرجات الغلط معلّمة بالأحمر — عدّلها وجرب تاني.';
+      C.toast('فيه درجات أكبر من النهائية — عدّلها الأول');
+      try { first.scrollIntoView({ behavior: 'smooth', block: 'center' }); first.focus(); } catch (er) {}
+      return;
+    }
     var rows = rowData();
-    var miss = 0, filled = 0;
-    for (var i = 0; i < rows.length; i++) { if (rows[i].status === 'missing') miss++; if (rows[i].status === 'ok') filled++; }
     C.send('saveHomeworkMarks', { homework_id: state.hw.id, rows: rows }).then(function (r) {
-      if (r && r.rejected && r.rejected.length) { C.toast('الدرجات اترفضت: ' + (r.rejected[0].error || '')); return; }
+      var why = (r && r.rejected && r.rejected.length) ? r.rejected[0].error : (r && r.error) || '';
+      if (why) {
+        msgBox.textContent = why;
+        C.toast(why);
+        return;
+      }
+      if (r && r.queued) { C.toast('الدرجات اتسجلت على الجهاز وهتترفع لما النت يرجع'); return; }
       C.toast('تم حفظ درجات الواجب');
     });
     /* تحديث محلي فوري للقائمة */
@@ -254,7 +308,7 @@
       if (!row) return;
       if (b.classList.contains('miss')) {
         b.classList.toggle('on');
-        if (b.classList.contains('on')) row.querySelector('input.sc').value = '';
+        if (b.classList.contains('on')) { row.querySelector('input.sc').value = ''; paintScore(row.querySelector('input.sc')); }
       } else if (b.classList.contains('nb')) {
         b.classList.toggle('on');
         var n = row.querySelector('.hnote');
@@ -267,7 +321,12 @@
       if (t && t.classList.contains('sc')) {
         var row = t.closest('.hrow');
         if (row && String(t.value || '').trim() !== '') row.querySelector('.miss').classList.remove('on');
+        paintScore(t);
       }
+    });
+    el('rows').addEventListener('change', function (e) {
+      var t = e.target;
+      if (t && t.classList.contains('sc')) paintScore(t);
     });
   }
 
